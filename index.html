@@ -1114,6 +1114,12 @@ function App() {
   const [dayDraft, setDayDraft] = useState({ muscle: "", eq: "" });
   const scrollToDayRef = useRef(null); // 「＋ Dayを追加」の直後だけ、そのカードまでスクロールする
   const [pickingSplit, setPickingSplit] = useState(false); // trueで分割選択(プリセット/新規作成)画面を表示
+  // 分割タブの中の2つの画面。起動直後は「今日」だけの画面("today")で、「メニューを見る」で Day の一覧("all")へ。
+  // 起動直後に Day の一覧(部位・種目・週の集計)が全部並んで文字だらけだった(北村さん、2026-11-29)。
+  // タブを行き来しても保つ(Day を編集している途中に記録タブを見て戻っても一覧のまま)。分割タブをもう一度押すと「今日」に戻る
+  const [splitMode, setSplitMode] = useState("today");
+  // 一覧の各 Day を開いているか(インデックス → true/false)。書いていない Day は「今日」の Day だけ開く
+  const [dayOpen, setDayOpen] = useState({});
   const [backupMsg, setBackupMsg] = useState("");
   const [feedbackCopied, setFeedbackCopied] = useState(false); // 「ご意見・不具合の報告」でアドレスをコピーした直後
   const feedbackCopiedTimer = useRef(null);
@@ -3303,14 +3309,15 @@ function App() {
     const goal = !split && !profile.weeklyGoalAsked && normalizeWeeklyGoal(profile.weeklyGoal) == null ? PRESET_WEEKLY_GOAL[preset.id] : null;
     persist({ split: { name: preset.name, days: preset.days.map(d => ({ name: d.name, muscles: [...d.muscles], ...(hasHistoryFor(d) ? {} : { exercises: starterPicks(d.muscles) }) })), cursor: 0, adductorV1: true },
       ...(goal ? { profile: { ...profile, weeklyGoal: goal, weeklyGoalAsked: true } } : {}) });
-    setEditDay(null); setPickingSplit(false);
+    setEditDay(null); setPickingSplit(false); setDayOpen({});
     // 初めて分割を作ったときは、組んだメニューが見える記録タブへ(UI レビュー 2026-11 の1)
     if (!split) { forgetTabScroll("log"); setView("log"); }
   };
   const newCustomSplit = () => {
     if (split && !window.confirm(t("split.confirmRebuild", { cur: splitName(split.name) }))) return;
     persist({ split: { name: "カスタム分割", days: [{ name: "Day 1", muscles: [] }], cursor: 0, adductorV1: true } });
-    setEditDay(0); setPickingSplit(false);
+    // 編集中の Day 1 は一覧にしか出ないので、一覧へ(初めての人は splitMode が "today" のままで、編集欄の無い今日の画面に着いていた。reviewer 指摘)
+    setEditDay(0); setPickingSplit(false); setSplitMode("all"); setDayOpen({});
   };
   const updSplit = (patch) => persist({ split: { ...split, ...patch } });
   const updDay = (i, patch) => updSplit({ days: split.days.map((d, j) => j === i ? { ...d, ...patch } : d) });
@@ -3367,6 +3374,7 @@ function App() {
     days.splice(at, 0, { name: uniqueDayName(`Day ${at + 1}`, split.days.map(d => d.name), true), muscles: [] });
     const cur = split.cursor % split.days.length;
     updSplit({ days, cursor: cur >= at ? cur + 1 : cur });
+    setDayOpen({});
     setEditDay(at);
     scrollToDayRef.current = at;
   };
@@ -3378,6 +3386,7 @@ function App() {
     const cur = split.cursor % split.days.length;
     // 手で選んだ Day を消したら、隣にずれた Day を固定し続けないよう、手で選んだ印も外す
     updSplit({ days, cursor: cur > i ? cur - 1 : Math.min(cur, days.length - 1), ...(cur === i ? { manual: false } : {}) });
+    setDayOpen({});
     setEditDay(null);
   };
   // Dayの並べ替え(dir: -1=上へ, +1=下へ)。「今日」の位置がずれないようcursorも追従させる。
@@ -3392,6 +3401,7 @@ function App() {
     else if (cur === j) cursor = split.cursor - dir;
     updSplit({ days, cursor: (cursor + days.length) % days.length });
     if (editDay === i) setEditDay(j); else if (editDay === j) setEditDay(i);
+    setDayOpen(o => ({ ...o, [i]: o[j], [j]: o[i] }));
     // コピー直後の表示もインデックス基準なので、一緒に付け替える。放置すると
     // 実際にコピーしたのとは別のDayに「✓ コピー」と貼り付けの案内が出る。
     if (copiedIdx === `day:${i}`) setCopiedIdx(`day:${j}`); else if (copiedIdx === `day:${j}`) setCopiedIdx(`day:${i}`);
@@ -3933,6 +3943,7 @@ function App() {
         return;
       }
       loadFailedRef.current = false; setLoadFailed(false); // メモリと保存先が同じ内容になった
+      setDayOpen({}); setEditDay(null); // 開閉の印はインデックスなので、別の分割に付いたまま残さない
       setBackupMsg(t("backup.imported", { n: next.workouts.length }) + (cleared > 0 ? t("backup.cleared", { c: cleared }) : ""));
     } catch (e) {
       setBackupMsg("");
@@ -4773,7 +4784,8 @@ function App() {
         <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
           <img src="apple-touch-icon.png" alt="KURABELL" width="30" height="30" style={{ borderRadius: 7, flexShrink: 0, display: "block" }} />
           <div style={{ fontSize: 21, fontWeight: 900, lineHeight: 1.2, letterSpacing: 0.3 }}>
-            {t(`tab.${view}`)}
+            {/* 分割タブの「今日」の画面は「今日」と出す(Day の一覧に入ると「分割」) */}
+            {view === "split" && split && !pickingSplit && splitMode === "today" ? t("home.title") : t(`tab.${view}`)}
           </div>
         </div>
         {(saveStatus === "saving" || saveStatus === "saved") && (
@@ -5647,7 +5659,8 @@ function App() {
           {/* 見出し(タブ名)は上の header に出るので、ここでは繰り返さない */}
           {/* 週の目標(1.4.8)。目標があれば「今週 1 / 3回 ●○○ 3週連続」。週は月曜から(src/domain/insight.js の weekProgress)。
               目標が無く、分割で記録したことがあり、まだ聞いていない人には1回だけ「週の目標を決めましょう」 */}
-          {!pickingSplit && (() => {
+          {/* 「今日」の画面だけに出す(Day の一覧は「メニュー」なので、進み具合は重ねない) */}
+          {!pickingSplit && (!split || splitMode === "today") && (() => {
             const goal = normalizeWeeklyGoal(profile.weeklyGoal);
             if (goal != null) {
               const wp = weekProgress(workouts, goal, Date.now());
@@ -5686,9 +5699,7 @@ function App() {
             );
           })()}
           {/* 無料の残りが少なくなったら、保存時のペイウォールより先にここで知らせる(購入の入口は設定の下にある) */}
-          {trialNotice()}
-          {/* 「今日」の決まり方の説明は、分割で1回以上記録してから(分割を作る前の人には意味が通らない。UI レビュー C1) */}
-          {split && !pickingSplit && workouts.length > 0 && <p style={{ color: C.muted, fontSize: 13, margin: "0 0 12px" }}>{t("split.rotation")}</p>}
+          {(!split || (!pickingSplit && splitMode === "today")) && trialNotice()}
           {(!split || pickingSplit) ? (
             <>
               {pickingSplit && split && (
@@ -5716,8 +5727,47 @@ function App() {
               {/* 削除は「変更 / 作り直す」の中に置く。以前は分割名のすぐ下にあり、選んだ直後の人の目に最初に入っていた(UI レビュー C1) */}
               {split && <button onClick={deleteSplit} style={{ ...btn("transparent", C.muted), fontSize: 13, padding: "14px 0 0" }}>{t("split.deleteSplit")}</button>}
             </>
-          ) : (
+          ) : splitMode === "today" ? (() => {
+            // 起動直後の「今日」の画面(北村さん、2026-11-29)。今日の Day・部位・前回から何日・大きな「始める」だけにして、
+            // Day の一覧と週の部位別は「メニューを見る」の先に置く。以前は起動するとこの一覧が全部並んで文字だらけだった
+            const idx = split.cursor % split.days.length, d = split.days[idx];
+            const ago = dayLastDaysAgo(d.name);
+            // 記録中 = 開始済み、または実施済みのセット(ウォームアップは RIR 無しでも実施済み)がある。
+            // 無料の上限で保存を止めた記録(draftKeep)は終わったトレーニングなので「続き」にしない
+            const inProgress = draftKeep == null && (startAt != null || today.some(ex => (ex.sets || []).some(s => s.warmup || (s.rir !== "" && s.rir != null))));
+            const nEx = (d.exercises || []).length;
+            // 部位は解剖学名(大胸筋・三角筋前部…)ではなく、まとまり(胸・肩・腕)で1行に。Day 名が部位から付けた名前(autoDayName)なら出さない
+            const parts = [...MUSCLE_GROUPS.filter(g => g.muscles.some(m => d.muscles.includes(m))).map(g => t(`mgroup.${g.id}`)),
+              ...d.muscles.filter(m => !groupOfMuscle(m)).map(muscleName)].join(t("common.listSep"));
+            return (
+              <>
+                <div style={{ background: C.surface, borderRadius: 16, padding: "18px 16px 16px", border: `1px solid ${C.yellow}`, marginBottom: 12 }}>
+                  {/* 見出しが「今日」なので、ここに「今日」の札は重ねない */}
+                  <div style={{ color: C.muted, fontSize: 13, marginBottom: 4 }}>{t("home.dayOf", { n: idx + 1, total: split.days.length })}</div>
+                  <div style={{ fontSize: 26, fontWeight: 900, lineHeight: 1.3, overflowWrap: "anywhere" }}>{dayName(d.name)}</div>
+                  {parts && autoDayName(d.muscles) !== d.name && (
+                    <div style={{ color: C.muted, fontSize: 15, lineHeight: 1.6, marginTop: 2 }}>{parts}</div>
+                  )}
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", marginTop: 12, fontSize: 14, fontWeight: 700 }}>
+                    <span style={{ color: ago == null ? C.muted : C.yellow }}>
+                      {ago == null ? t("home.firstTime") : ago === 0 ? t("split.trainedToday") : t("home.sinceLast", { n: ago })}
+                    </span>
+                    {nEx > 0 && <span style={{ color: C.muted }}>{t("home.exCount", { n: nEx })}</span>}
+                  </div>
+                  <button onClick={() => { forgetTabScroll("log"); setView("log"); }}
+                    style={{ ...btn(C.yellow, C.bg), width: "100%", padding: 16, fontSize: 18, fontWeight: 900, marginTop: 16 }}>
+                    {inProgress ? t("home.continue") : t("home.start")}</button>
+                </div>
+                <button onClick={() => { setSplitMode("all"); window.scrollTo(0, 0); }}
+                  style={{ ...btn(C.surface2, C.text), width: "100%", padding: 14, fontSize: 15, border: `1px solid ${C.border}` }}>{t("home.seeMenu")}</button>
+              </>
+            );
+          })() : (
             <>
+              <button onClick={() => { setSplitMode("today"); setEditDay(null); window.scrollTo(0, 0); }}
+                style={{ ...btn("transparent", C.muted), fontSize: 14, padding: "0 0 10px" }}>{t("split.backToToday")}</button>
+              {/* 「今日」の決まり方の説明は、分割で1回以上記録してから(分割を作る前の人には意味が通らない。UI レビュー C1) */}
+              {workouts.length > 0 && <p style={{ color: C.muted, fontSize: 13, margin: "0 0 12px" }}>{t("split.rotation")}</p>}
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, gap: 8 }}>
                 <input value={split.name} onChange={e => updSplit({ name: e.target.value })} onFocus={selectOnFocus} aria-label={t("split.nameAria")} style={{ background: "transparent", border: "none", color: C.text, fontSize: 16, fontWeight: 900, fontFamily: "inherit", flex: 1, minWidth: 0 }} />
                 <button onClick={() => setPickingSplit(true)} style={{ ...btn(C.surface2, C.text), fontSize: 13, padding: "6px 10px", flexShrink: 0, border: `1px solid ${C.border}` }}>{t("split.change")}</button>
@@ -5732,26 +5782,32 @@ function App() {
               })()}
               {split.days.map((d, i) => {
                 const isNext = i === split.cursor % split.days.length; const editing = editDay === i;
-                const goToLog = isNext && !editing;
+                // 折りたたみ(北村さん、2026-11-29)。閉じている間は「Day 1 胸・肩  3日前」の1行だけ。
+                // 書いていない Day は「今日」の Day だけ開く。編集中は閉じられない
+                const open = editing || (dayOpen[i] ?? isNext);
+                const ago = dayLastDaysAgo(d.name);
                 return (
-                  <div key={i} id={`split-day-${i}`} onClick={goToLog ? () => { forgetTabScroll("log"); setView("log"); } : undefined}
-                    style={{ background: C.surface, borderRadius: 14, padding: 14, marginBottom: 8, border: `1px solid ${isNext ? C.yellow : C.border}`, cursor: goToLog ? "pointer" : "default" }}>
-                    {/* 320px 幅では ▲▼・今日はこれ・編集で名前の場所が無くなり、「Pull」が「Pu」で切れてボタンの下に隠れていた。
-                        名前の側に最低幅(120px)を持たせ、足りなければボタンを次の行へ回す。それでも長い名前は省略記号で切る */}
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "1 1 120px", minWidth: 0 }}>
-                        <span style={{ color: C.muted, fontSize: 13, flexShrink: 0 }}>Day {i + 1}</span>
-                        {!editing && <strong style={{ fontSize: 15, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{dayName(d.name)}</strong>}
-                        {isNext && <span style={{ background: C.yellow, color: C.bg, borderRadius: 4, padding: "1px 7px", fontSize: 11, fontWeight: 800, flexShrink: 0 }}>{t("common.today")}</span>}
-                      </div>
-                      <div style={{ display: "flex", gap: 4, flexShrink: 0, alignItems: "center", marginLeft: "auto" }} onClick={e => e.stopPropagation()}>
+                  <div key={i} id={`split-day-${i}`}
+                    style={{ background: C.surface, borderRadius: 14, padding: open ? "0 14px 14px" : "0 14px", marginBottom: 8, border: `1px solid ${isNext ? C.yellow : C.border}` }}>
+                    {/* 見出しの行全体が開閉のボタン。320px 幅でも名前が読めるよう、名前に最低幅を持たせて長ければ省略記号で切る */}
+                    <button onClick={() => setDayOpen(o => ({ ...o, [i]: !open }))} aria-expanded={open} disabled={editing}
+                      style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", minHeight: 52, opacity: 1, padding: 0, background: "none", border: "none", color: C.text, fontFamily: "inherit", textAlign: "left", cursor: editing ? "default" : "pointer" }}>
+                      <span style={{ color: C.muted, fontSize: 13, flexShrink: 0 }}>Day {i + 1}</span>
+                      {!editing && <strong style={{ fontSize: 15, flex: "1 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{dayName(d.name)}</strong>}
+                      {editing && <span style={{ flex: 1 }} />}
+                      {isNext && <span style={{ background: C.yellow, color: C.bg, borderRadius: 4, padding: "1px 7px", fontSize: 11, fontWeight: 800, flexShrink: 0 }}>{t("common.today")}</span>}
+                      {/* 最後にやってから何日か(2026-10-11、北村さん) */}
+                      {ago != null && <span style={{ fontSize: 12, fontWeight: 700, color: C.yellow, flexShrink: 0, whiteSpace: "nowrap" }}>{ago === 0 ? t("split.trainedToday") : t("common.daysAgo", { n: ago })}</span>}
+                      {!editing && <span aria-hidden="true" style={{ color: C.muted, flexShrink: 0, display: "grid", transform: open ? "rotate(180deg)" : "none" }}><Icon name="down" size={16} /></span>}
+                    </button>
+                    {open && (<>
+                    <div style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "flex-end" }}>
                         <button onClick={() => moveDay(i, -1)} disabled={i === 0} aria-label={t("log.moveUp")}
                           style={{ ...btn(C.surface2, i === 0 ? C.border : C.muted), padding: "4px 8px", fontSize: 13, cursor: i === 0 ? "default" : "pointer" }}>▲</button>
                         <button onClick={() => moveDay(i, 1)} disabled={i === split.days.length - 1} aria-label={t("log.moveDown")}
                           style={{ ...btn(C.surface2, i === split.days.length - 1 ? C.border : C.muted), padding: "4px 8px", fontSize: 13, cursor: i === split.days.length - 1 ? "default" : "pointer" }}>▼</button>
                         {!isNext && <button onClick={() => updSplit({ cursor: i, manual: true })} style={{ ...btn(C.surface2, C.muted), padding: "4px 10px", fontSize: 13 }}>{t("split.isToday")}</button>}
                         <button onClick={() => setEditDay(editing ? null : i)} style={{ ...btn(C.surface2, C.muted), padding: "4px 10px", fontSize: 13 }}>{editing ? t("common.done") : t("common.edit")}</button>
-                      </div>
                     </div>
                     {/* 名前の欄は見出しの行に置くと▲▼・今日にする・完了に押されて70px ほどしか残らず、
                         部位から付けた「胸・肩・腕」が切れて見えた。編集中は1行使う */}
@@ -5778,15 +5834,6 @@ function App() {
                         </>
                       ) : d.muscles.length ? <span style={{ color: C.text, fontSize: 13, lineHeight: 1.7 }}>{d.muscles.map(muscleName).join(t("common.listSep"))}</span>
                           : <span style={{ color: C.muted, fontSize: 13 }}>{t("split.muscleUnset")}</span>}
-                      {/* 最後にやってから何日か(2026-10-11、北村さん)。見出しの行は ▲▼・今日はこれ・編集で 320px 幅だと余白が無いので、チップの並びの末尾に置く */}
-                      {!editing && (() => {
-                        const ago = dayLastDaysAgo(d.name);
-                        return ago != null && (
-                          <span style={{ alignSelf: "center", fontSize: 12, fontWeight: 700, color: C.yellow }}>
-                            {ago === 0 ? t("split.trainedToday") : t("split.lastTrained", { when: t("common.daysAgo", { n: ago }) })}
-                          </span>
-                        );
-                      })()}
                     </div>
 
                     {(d.exercises || []).length === 0 && d.muscles.length > 0 && !dayHasRecords(d.name) ? (
@@ -5891,7 +5938,10 @@ function App() {
                       </div>
                     )}
 
-                    {goToLog && <div style={{ marginTop: 10, fontSize: 13, color: C.yellow, fontWeight: 700 }}>{t("split.tapToLog")}</div>}
+                    {/* 以前は「今日」のカード全体を押すと記録タブへ移ったが、見出しが開閉のボタンになったので、はっきりしたボタンにする */}
+                    {isNext && !editing && (
+                      <button onClick={() => { forgetTabScroll("log"); setView("log"); }} style={{ ...btn(C.yellow, C.bg), width: "100%", padding: 12, fontSize: 14, marginTop: 12 }}>{t("split.startDay")}</button>
+                    )}
                     {editing && (
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: 12 }}>
                         <button onClick={() => removeDay(i)} style={{ ...btn("transparent", "#FF5A4E"), fontSize: 13, padding: "8px 0" }}>{t("split.deleteDay")}</button>
@@ -5899,6 +5949,7 @@ function App() {
                         <button onClick={() => addDay(i + 1)} style={{ ...btn(C.surface2, C.text), fontSize: 13, padding: "8px 12px", border: `1px dashed ${C.border}` }}>{t("split.addDayAfter")}</button>
                       </div>
                     )}
+                    </>)}
                   </div>
                 );
               })}
@@ -7159,7 +7210,8 @@ function App() {
       <nav ref={navRef} style={{ position: "fixed", bottom: 0, left: 0, right: 0, maxWidth: 520, margin: "0 auto", display: "flex", background: C.surface, borderTop: `1px solid ${C.border}`, paddingBottom: "env(safe-area-inset-bottom)" }}>
         {[["split", t("tab.split")], ["log", t("tab.log")], ["history", t("tab.history")], ["settings", t("tab.settings")]].map(([k, label]) => (
           // 線アイコン+文字。文字だけだと、片手で持ったときに見ずに押せる手がかりが無かった
-          <button key={k} onClick={() => setView(k)} aria-current={view === k ? "page" : undefined}
+          // 分割タブにいるときにもう一度押すと「今日」の画面へ戻る(Day の一覧から戻る道を、上の「‹ 今日に戻る」以外にも)
+          <button key={k} onClick={() => { if (k === "split" && view === "split" && !pickingSplit) { setSplitMode("today"); setEditDay(null); window.scrollTo(0, 0); } setView(k); }} aria-current={view === k ? "page" : undefined}
             // 高さは 56px ちょうどに固定する。インターバルのパネル・「現在の種目へ」ボタン・ルートの paddingBottom が
             // 「タブバー = 56px + env(safe-area-inset-bottom)」を前提にしている(アイコンを足して伸ばすと、そこが重なる)
             style={{ flex: 1, height: 56, boxSizing: "border-box", padding: "0", background: "none", border: "none", color: view === k ? C.red : C.muted, fontWeight: view === k ? 800 : 500, fontSize: 11, lineHeight: "14px", cursor: "pointer", fontFamily: "inherit",
