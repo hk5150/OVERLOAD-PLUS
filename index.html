@@ -5741,14 +5741,14 @@ function App() {
               ...d.muscles.filter(m => !groupOfMuscle(m)).map(muscleName)].join(t("common.listSep"));
             return (
               <>
-                <div style={{ background: C.surface, borderRadius: 16, padding: "18px 16px 16px", border: `1px solid ${C.yellow}`, marginBottom: 12 }}>
+                <div style={{ background: C.surface, borderRadius: 16, padding: "18px 16px 16px", border: `1px solid ${C.yellow}`, marginBottom: 24 }}>
                   {/* 見出しが「今日」なので、ここに「今日」の札は重ねない */}
                   <div style={{ color: C.muted, fontSize: 13, marginBottom: 4 }}>{t("home.dayOf", { n: idx + 1, total: split.days.length })}</div>
                   <div style={{ fontSize: 26, fontWeight: 900, lineHeight: 1.3, overflowWrap: "anywhere" }}>{dayName(d.name)}</div>
                   {parts && autoDayName(d.muscles) !== d.name && (
                     <div style={{ color: C.muted, fontSize: 15, lineHeight: 1.6, marginTop: 2 }}>{parts}</div>
                   )}
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", marginTop: 12, fontSize: 14, fontWeight: 700 }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", marginTop: 12, fontSize: 14, fontWeight: 500 }}>
                     <span style={{ color: ago == null ? C.muted : C.yellow }}>
                       {ago == null ? t("home.firstTime") : ago === 0 ? t("split.trainedToday") : t("home.sinceLast", { n: ago })}
                     </span>
@@ -5758,8 +5758,28 @@ function App() {
                     style={{ ...btn(C.yellow, C.bg), width: "100%", padding: 16, fontSize: 18, fontWeight: 900, marginTop: 16 }}>
                     {inProgress ? t("home.continue") : t("home.start")}</button>
                 </div>
+                {/* ほかの Day も、今日のカードより小さく薄く並べる(北村さん、2026-12-11)。押すとその Day を今日にする(一覧の「今日はこれ」と同じ) */}
+                {split.days.length > 1 && (
+                  <div role="group" aria-label={t("home.otherDays")} style={{ marginBottom: 4 }}>
+                    <div style={{ color: C.muted, fontSize: 12, margin: "6px 17px 8px" }}>{t("home.otherDays")}</div>
+                    {split.days.map((o, j) => {
+                      if (j === idx) return null;
+                      const oAgo = dayLastDaysAgo(o.name);
+                      return (
+                        <button key={j} onClick={() => { updSplit({ cursor: j, manual: true }); window.scrollTo(0, 0); }}
+                          aria-label={t("home.pickDayAria", { day: dayName(o.name) })}
+                          style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", minHeight: 52, padding: "0 16px", marginBottom: 8, borderRadius: 10,
+                            background: "transparent", border: `1px solid ${C.border}`, color: C.muted, fontFamily: "inherit", textAlign: "left", cursor: "pointer" }}>
+                          <span style={{ fontSize: 12, flexShrink: 0 }}>Day {j + 1}</span>
+                          <span style={{ fontSize: 14, fontWeight: 700, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{dayName(o.name)}</span>
+                          <span style={{ fontSize: 12, flexShrink: 0, whiteSpace: "nowrap" }}>{oAgo == null ? t("home.notYet") : oAgo === 0 ? t("split.trainedToday") : t("common.daysAgo", { n: oAgo })}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
                 <button onClick={() => { setSplitMode("all"); window.scrollTo(0, 0); }}
-                  style={{ ...btn(C.surface2, C.text), width: "100%", padding: 14, fontSize: 15, border: `1px solid ${C.border}` }}>{t("home.seeMenu")}</button>
+                  style={{ ...btn("transparent", C.muted), width: "100%", padding: "14px 0", fontSize: 14, fontWeight: 500 }}>{t("home.seeMenu")}</button>
               </>
             );
           })() : (
