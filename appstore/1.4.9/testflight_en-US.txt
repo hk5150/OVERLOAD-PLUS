@@ -1,0 +1,7 @@
+What to check in 1.4.9 (55):
+1. Opening the app, the Split tab should start on a "Today" screen: today's day, muscles, days since last time, this week's count and a big Start button.
+2. Start should take you to the Log tab. Mid-workout, it should read Continue instead.
+3. "See all days" should open the list of days. "Back to today" at the top, or tapping the Split tab again, should return to the Today screen.
+4. In the list, each day should be folded to one line and open or close on tap. Only today's day should start open.
+5. "Start logging this day" on today's day, and ▲▼, Today and Edit on each day, should work as before.
+6. Change / rebuild → "Build a custom split" should land on the list with Day 1 open for editing.
