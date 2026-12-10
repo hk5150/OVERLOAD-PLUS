@@ -21,13 +21,14 @@
 手本は `r21n/`(JP)と `en/` の同じ番号。reel.html の書き方・字幕(`.sub`)・画面の切り抜き(`.shot`)は手本に合わせる。
 
 1. 写真: `/Users/hajimekitamura/OVERLOAD-PLUS/marketing/tools/morning.sh img <フォルダ>/img/hook-a.png "<2-plan の hook-a のプロンプト>"`、同じく hook-b。縮小しても主役と問いの文字が読める方を選ぶ。
-   Genspark(`gsk img`)で作り、クレジット切れ・混雑で失敗したら自動で Antigravity(Nano Banana)に切り替わる(2026-12-11 北村さんの指示)。最後の行の `(Genspark)`・`(Antigravity)` を `3-production.md` に書く。
-   Antigravity は混雑(503)で数分かかることがある。**両方失敗したら、その日は見送り**、`3-production.md` に `状態: 見送り(写真が作れず: Genspark・Antigravity とも失敗)` と書く。`gsk img` や `agy` を自分で直接打たない(許可の一覧から外れて止まる)
+   写真は Antigravity(Nano Banana)で作り、失敗したときだけ自動で Genspark(`gsk img`)に切り替わる(2026-12-11 北村さん「基本的に画像は Antigravity で、ナレーションは Genspark で」)。最後の行の `(Antigravity)`・`(Genspark)` を `3-production.md` に書く。
+   Antigravity は混雑(503)で1枚に10分以上かかることがある。**両方失敗したら、その日は見送り**、`3-production.md` に `状態: 見送り(写真が作れず: Antigravity・Genspark とも失敗)` と書く。`gsk img` や `agy` を自分で直接打たない(許可の一覧から外れて止まる)
    選んだファイル名のまま `reel.html` の `background-image:url(img/hook-a.png)` と `covers.json` の `photo` に書く(**`mv` で名前を変えない**)
 2. `reel.html` を書く(台本の文字をそのまま写す)
 3. 場面の画像: `/Users/hajimekitamura/OVERLOAD-PLUS/marketing/tools/shoot-frames.sh <フォルダ>` → `sheet.png` を Read で見て、はみ出し・変な折り返し・切り抜きのずれだけ直す
 4. ナレーション: `/Users/hajimekitamura/OVERLOAD-PLUS/marketing/tools/tts.sh <フォルダ>/audio/sN.mp3 ja "<台本のナレーション>"`(EN は `en`)を1場面ずつ。最後の参考文献の場面は音声なし。
-   **tts.sh が失敗したら(Genspark が混んでいると起きる)、その日は見送り**、`3-production.md` に `状態: 見送り(Genspark が応答せず)` と書く。作りかけは残してよい
+   Genspark が音声を返さないと、tts.sh が自動で Gemini API(無料枠・同じ声)に切り替える(2026-12-11)。出力の行に `(Gemini API)` が付いた場面は `3-production.md` に書く。
+   **tts.sh が失敗したら(Genspark も Gemini API の無料枠も使えない)、その日は見送り**、`3-production.md` に `状態: 見送り(ナレーションが作れず)` と tts.sh の最後の行を書く。作りかけは残してよい
 5. 長さ: `/Users/hajimekitamura/OVERLOAD-PLUS/marketing/tools/reel.sh durations <フォルダ>/audio` で合計を見る。台本の幅を外れたら、ナレーションの文を**削る/足す**のは台本の言い回しの範囲で(数値は変えない)。変えた文は `3-production.md` に書く
 6. 合成: `bash /Users/hajimekitamura/Desktop/KURABELL-reels/build-reel.sh <フォルダ> <フォルダ>/narr.mp4` → `/Users/hajimekitamura/OVERLOAD-PLUS/marketing/tools/add-theme.sh <フォルダ>/narr.mp4 <フォルダ>/final.mp4`
 7. `/Users/hajimekitamura/OVERLOAD-PLUS/marketing/tools/reel.sh inspect <フォルダ>/final.mp4` で長さと平均音量を控える。
