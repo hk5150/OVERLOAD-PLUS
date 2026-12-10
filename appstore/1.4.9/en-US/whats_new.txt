@@ -1,0 +1,2 @@
+• The app now opens on a simple Today screen: today's day, days since you last did it, this week's count, and a big Start button. Your full split is one tap away under "See all days".
+• Each day in the split list now folds to one line. Tap to open it. Today's day starts open.
