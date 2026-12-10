@@ -363,6 +363,7 @@ const STRINGS = {
   "picker.insertAt":    { ja: "{n}番目の後ろに挿入します", en: "Inserting after #{n}" },
   "picker.insertReset": { ja: "末尾に戻す",            en: "Move to end" },
   "picker.todayDay":    { ja: "今日({day})",           en: "Today ({day})" },
+  "picker.alreadyInToday": { ja: "「{name}」は今日の記録にもうあります。上のカードにセットを足してください。", en: "\"{name}\" is already in today's log. Add sets to its card above." },
   "picker.noMatch":     { ja: "該当なし。下のパネルからカスタム種目として追加できます。", en: "No matches. You can add it as a custom exercise below." },
   "picker.addCustom":   { ja: "「{name}」をカスタム種目として追加", en: "Add \"{name}\" as a custom exercise" },
   "picker.addCustomShort": { ja: "「{name}」をカスタム追加", en: "Add \"{name}\"" },

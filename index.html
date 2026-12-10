@@ -2451,6 +2451,17 @@ function App() {
   // まとまりで絞った一覧を、細かい部位の見出しで区切るか(肩・背中など中が分かれるまとまりのときだけ)
   const pickerHeadings = !!pickerMuscle && !search.trim() && (MUSCLE_GROUPS.find(g => g.id === pickerMuscle) || { muscles: [] }).muscles.length > 1;
   // 記録タブの部位チップに出すまとまり(種目が1つ以上あるものだけ)
+  // 打った名前が内蔵種目の通称(「インクラインベンチ」「アームカール」など ALIASES のもの)に当たると、
+  // 部分一致の候補には出ず、findExercise では「既にある種目」になるのでカスタム追加も出ず、パネルが空になっていた。
+  // 今日の記録にもうある種目の名前を打った場合も同じ(2026-11-14 の「ここに追加でカスタム追加できない」報告)。
+  // その種目を候補の先頭に出すか、今日の記録にもうあると知らせる。同名の重複は履歴参照が壊れるので足さない。
+  const searchHit = (() => {
+    const q = search.trim(); if (!q) return null;
+    const f = findExercise(q); if (!f) return null;
+    if (today.some(x => x.name === f.n)) return { name: f.n, inToday: true };
+    if (pickerList.some(e => e.n === f.n)) return null;
+    return { name: f.n, inToday: false, e: allExercises.find(e => e.n === f.n) || f };
+  })();
   const pickerGroups = useMemo(() => MUSCLE_GROUPS.filter(g => allExercises.some(e => g.muscles.includes(e.m))), [allExercises]);
 
   // 分割タブのDay編集の候補。検索語があれば部位に関係なく全種目から、
@@ -5533,6 +5544,16 @@ function App() {
                     )}
                     {/* こちらも同じ理由で、部分一致でも候補を出す。カスタム追加は候補の下に並べる */}
                     <div style={{ maxHeight: 210, overflowY: "auto" }}>
+                      {searchHit && searchHit.inToday && (
+                        <div style={{ color: C.muted, fontSize: 13, padding: "4px 2px 8px" }}>{t("picker.alreadyInToday", { name: exName(searchHit.name) })}</div>
+                      )}
+                      {searchHit && !searchHit.inToday && (
+                        <button onClick={() => addExercise(searchHit.name, undefined, exIdx + 1)}
+                          style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, width: "100%", textAlign: "left", background: "transparent", border: `1px solid ${C.border}`, borderRadius: 8, padding: "9px 10px", marginBottom: 5, cursor: "pointer", color: C.text, fontSize: 13, fontFamily: "inherit" }}>
+                          <span style={{ minWidth: 0 }}>{exName(searchHit.name)}</span>
+                          <span style={{ color: C.muted, fontSize: 12, flexShrink: 0 }}>{muscleName(searchHit.e.m)}{t("common.sep")}{eqName(searchHit.e.eq)}</span>
+                        </button>
+                      )}
                       {pickerList.slice(0, 60).map(e => (
                         <button key={e.n} onClick={() => addExercise(e.n, undefined, exIdx + 1)}
                           style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, width: "100%", textAlign: "left", background: "transparent", border: `1px solid ${C.border}`, borderRadius: 8, padding: "9px 10px", marginBottom: 5, cursor: "pointer", color: C.text, fontSize: 13, fontFamily: "inherit" }}>
@@ -5585,7 +5606,7 @@ function App() {
               // 既存種目はEnterでそのまま追加してよいが、新規カスタム種目は部位・器具を選ばずに
               // 既定値(部位未設定・ダンベル)のまま追加されてしまうため、Enterでは追加しない。
               // 下の「カスタム種目として追加」パネルで選んでからボタンを押してもらう。
-              onKeyDown={e => { if (e.key === "Enter" && search.trim() && findExercise(search.trim())) addExercise(search); }}
+              onKeyDown={e => { if (e.key === "Enter" && search.trim() && findExercise(search.trim()) && !searchHit?.inToday) addExercise(findExercise(search.trim()).n); }}
               placeholder={t("picker.searchPlaceholder")}
               style={{ width: "100%", background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 12px", color: C.text, fontSize: 16, fontFamily: "inherit", marginBottom: 10 }} />
 
@@ -5602,6 +5623,15 @@ function App() {
             {/* まとまりで絞ったときは枠をやめて画面ごとスクロールし、細かい部位の見出しで区切る(UI レビュー 2026-11 の3・5)。
                 「すべて」「最近使った順」は全種目(150以上)が並ぶので、今までどおり枠の中 */}
             <div style={pickerMuscle && !search.trim() ? undefined : { maxHeight: 240, overflowY: "auto" }}>
+              {searchHit && searchHit.inToday && (
+                <div style={{ color: C.muted, fontSize: 13, textAlign: "center", padding: "4px 12px 10px" }}>{t("picker.alreadyInToday", { name: exName(searchHit.name) })}</div>
+              )}
+              {searchHit && !searchHit.inToday && (
+                <button onClick={() => addExercise(searchHit.name)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, width: "100%", textAlign: "left", background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 12px", marginBottom: 6, cursor: "pointer", color: C.text, fontSize: 13, fontFamily: "inherit" }}>
+                  <span style={{ minWidth: 0 }}>{exName(searchHit.name)}</span>
+                  <span style={{ color: C.muted, fontSize: 12, flexShrink: 0 }}>{muscleName(searchHit.e.m)}{t("common.sep")}{eqName(searchHit.e.eq)}</span>
+                </button>
+              )}
               {pickerList.map((e, k) => (
                 <React.Fragment key={e.n}>
                 {pickerHeadings && (k === 0 || pickerList[k - 1].m !== e.m) && (
@@ -5613,7 +5643,7 @@ function App() {
                 </button>
                 </React.Fragment>
               ))}
-              {pickerList.length === 0 && <div style={{ color: C.muted, fontSize: 13, textAlign: "center", padding: 12 }}>{t("picker.noMatch")}</div>}
+              {pickerList.length === 0 && !searchHit && <div style={{ color: C.muted, fontSize: 13, textAlign: "center", padding: 12 }}>{t("picker.noMatch")}</div>}
             </div>
 
             {/* カスタム追加時の部位・器具設定。候補が出ていても、同じ名前で新しく作りたい場合が
