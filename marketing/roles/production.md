@@ -20,7 +20,9 @@
 フォルダ: `/Users/hajimekitamura/Desktop/KURABELL-reels/<rNNn>/`(EN は `.../en/<rNNn>/`、アイコンは `../assets/icon.png`、画面は `../../screens/en-*.png`)。
 手本は `r21n/`(JP)と `en/` の同じ番号。reel.html の書き方・字幕(`.sub`)・画面の切り抜き(`.shot`)は手本に合わせる。
 
-1. 写真: `gsk img "<2-plan の hook-a のプロンプト>" -o <フォルダ>/img/hook-a.png`、同じく hook-b。縮小しても主役と問いの文字が読める方を選ぶ。
+1. 写真: `/Users/hajimekitamura/OVERLOAD-PLUS/marketing/tools/morning.sh img <フォルダ>/img/hook-a.png "<2-plan の hook-a のプロンプト>"`、同じく hook-b。縮小しても主役と問いの文字が読める方を選ぶ。
+   Genspark(`gsk img`)で作り、クレジット切れ・混雑で失敗したら自動で Antigravity(Nano Banana)に切り替わる(2026-12-11 北村さんの指示)。最後の行の `(Genspark)`・`(Antigravity)` を `3-production.md` に書く。
+   Antigravity は混雑(503)で数分かかることがある。**両方失敗したら、その日は見送り**、`3-production.md` に `状態: 見送り(写真が作れず: Genspark・Antigravity とも失敗)` と書く。`gsk img` や `agy` を自分で直接打たない(許可の一覧から外れて止まる)
    選んだファイル名のまま `reel.html` の `background-image:url(img/hook-a.png)` と `covers.json` の `photo` に書く(**`mv` で名前を変えない**)
 2. `reel.html` を書く(台本の文字をそのまま写す)
 3. 場面の画像: `/Users/hajimekitamura/OVERLOAD-PLUS/marketing/tools/shoot-frames.sh <フォルダ>` → `sheet.png` を Read で見て、はみ出し・変な折り返し・切り抜きのずれだけ直す
