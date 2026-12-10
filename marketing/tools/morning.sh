@@ -9,6 +9,7 @@
 #   morning.sh caption <caption.txt>...         キャプションの長さとタグ数を確かめ、ファイルごとに OK か理由を出す
 #   morning.sh abstract <PMID>...               PubMed の抄録を eutils から読んで出す(数字の PMID だけ受ける)
 #   morning.sh transcribe <mp4> <出力.txt> <ja|en>  ナレーションを書き起こす(whisper.cpp。音声を耳で確かめる代わり)
+#   morning.sh img <出力.png> <英語のプロンプト>  写真を1枚(9:16)。Genspark(gsk img)で作り、失敗したら Antigravity(agy)の Nano Banana で作る
 # 入力のファイルは消さない・上書きしない。
 set -euo pipefail
 
@@ -71,6 +72,39 @@ PY
       curl -sS --fail --max-time 60 "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=$id&rettype=abstract&retmode=text"
       echo
     done
+    ;;
+  img)
+    # 2026-12-11 北村さん「GenSpark 切れたら、Gemini のナノバナナとかを使ってください」「API は使わず、Antigravity と連携して」。
+    # 12/08〜12/10 は Genspark のクレジット切れで写真が作れず、制作が止まった。
+    # agy は北村さんの Antigravity のログイン(Google AI Pro)で動く。11/26 の「Claude から agy を呼ばない」は 12/11 に北村さんが撤回した
+    # (規約上のリスクは説明済み)。agy の中には読み上げ(TTS)が無いので、ナレーションの代わりにはならない。
+    [ $# -eq 2 ] || { echo "使い方: morning.sh img <出力.png> <英語のプロンプト>" >&2; exit 2; }
+    out="$1"; prompt="$2"
+    [ ! -e "$out" ] || { echo "出力がもうある: $out" >&2; exit 2; }
+    mkdir -p "$(dirname "$out")"; dir="$(cd "$(dirname "$out")" && pwd)"
+    out="$dir/$(basename "$out")"
+    via=""
+    if perl -e 'alarm shift; exec @ARGV' 300 gsk img "$prompt" -r 9:16 -o "$out" >/dev/null 2>&1 && [ -s "$out" ]; then
+      via="Genspark"
+    else
+      rm -f "$out"
+      echo "img: Genspark で作れなかった(クレジット切れ・混雑)。Antigravity に切り替える" >&2
+      for try_ in 1 2 3; do
+        perl -e 'alarm shift; exec @ARGV' 600 /Users/hajimekitamura/.local/bin/agy --model gemini-4-neon-medium --print-timeout 540s --add-dir "$dir" \
+          -p "画像を1枚だけ生成して、$out に保存してください。縦長 9:16。他のファイルは作らないでください。画像生成が混雑で失敗したら、1分待って2回までやり直してください。終わったら、保存したファイルの絶対パスだけを1行で答えてください。保存できなかったときは「失敗」と理由を1行で答えてください。プロンプト: $prompt" \
+          >"$dir/.agy-img.log" 2>&1 || true
+        [ -s "$out" ] && { via="Antigravity"; break; }
+        echo "img: Antigravity の $try_ 回目も作れなかった: $(tail -3 "$dir/.agy-img.log" | tr '\n' ' ')" >&2
+        [ "$try_" -lt 3 ] && sleep 120
+      done
+      rm -f "$dir/.agy-img.log"
+      [ -n "$via" ] || { echo "img: Genspark でも Antigravity でも作れなかった" >&2; exit 1; }
+    fi
+    # 名前どおり PNG にそろえる(JPEG で保存されることがある。reel.html・covers.json はファイル名で指す)
+    if [ "$(head -c 4 "$out" | xxd -p)" != "89504e47" ]; then
+      sips -s format png "$out" --out "$out.tmp.png" >/dev/null && mv "$out.tmp.png" "$out"
+    fi
+    echo "$out $(sips -g pixelWidth -g pixelHeight "$out" | awk '/pixel/{printf "%s ", $2}')($via)"
     ;;
   transcribe)
     # 2026-11-13 品質チェックが4回続けて「音声を誰も聞いていない」と指摘した。読み間違い(数字・英語・「クラベル」)を拾うため、
