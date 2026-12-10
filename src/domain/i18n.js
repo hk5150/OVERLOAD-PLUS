@@ -455,7 +455,7 @@ const STRINGS = {
   "split.startDay":    { ja: "このDayで記録を始める →", en: "Start logging this day →" },
   "split.backToToday": { ja: "‹ 今日に戻る",            en: "‹ Back to today" },
   // 起動直後の「今日」の画面(2026-11-29)
-  "home.title":        { ja: "今日",                   en: "Today" },
+  "home.title":        { ja: "今日は何の日？",          en: "What's today?" },
   "home.dayOf":        { ja: "Day {n}/{total}",        en: "Day {n} of {total}" },
   "home.sinceLast":    { ja: "前回から{n}日",           en: "Last done {n}d ago" },
   "home.firstTime":    { ja: "このDayは初めて",         en: "First time on this day" },
