@@ -5739,9 +5739,14 @@ function App() {
             // 部位は解剖学名(大胸筋・三角筋前部…)ではなく、まとまり(胸・肩・腕)で1行に。Day 名が部位から付けた名前(autoDayName)なら出さない
             const parts = [...MUSCLE_GROUPS.filter(g => g.muscles.some(m => d.muscles.includes(m))).map(g => t(`mgroup.${g.id}`)),
               ...d.muscles.filter(m => !groupOfMuscle(m)).map(muscleName)].join(t("common.listSep"));
+            // 今日やる部位の人体図(お疲れ様の画面・週の部位別と同じ BodyMap。北村さん、2026-12-11)。「全身」の Day は全部の部位を塗る
+            const bodyHit = new Set(d.muscles.includes("全身") ? Object.keys(BODY_REGIONS)
+              : d.muscles.map(normMuscle).filter(m => BODY_REGIONS[m]));
             return (
               <>
                 <div style={{ background: C.surface, borderRadius: 16, padding: "18px 16px 16px", border: `1px solid ${C.yellow}`, marginBottom: 24 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
                   {/* 見出しが「今日」なので、ここに「今日」の札は重ねない */}
                   <div style={{ color: C.muted, fontSize: 13, marginBottom: 4 }}>{t("home.dayOf", { n: idx + 1, total: split.days.length })}</div>
                   <div style={{ fontSize: 26, fontWeight: 900, lineHeight: 1.3, overflowWrap: "anywhere" }}>{dayName(d.name)}</div>
@@ -5753,6 +5758,13 @@ function App() {
                       {ago == null ? t("home.firstTime") : ago === 0 ? t("split.trainedToday") : t("home.sinceLast", { n: ago })}
                     </span>
                     {nEx > 0 && <span style={{ color: C.muted }}>{t("home.exCount", { n: nEx })}</span>}
+                  </div>
+                  </div>
+                  {bodyHit.size > 0 && (
+                    <div style={{ flexShrink: 0 }}>
+                      <BodyMap hit={bodyHit} height={140} label={t("body.aria", { list: [...bodyHit].map(muscleName).join(t("common.listSep")) })} />
+                    </div>
+                  )}
                   </div>
                   <button onClick={() => { forgetTabScroll("log"); setView("log"); }}
                     style={{ ...btn(C.yellow, C.bg), width: "100%", padding: 16, fontSize: 18, fontWeight: 900, marginTop: 16 }}>
