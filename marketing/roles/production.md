@@ -29,6 +29,7 @@
 4. ナレーション: `/Users/hajimekitamura/OVERLOAD-PLUS/marketing/tools/tts.sh <フォルダ>/audio/sN.mp3 ja "<台本のナレーション>"`(EN は `en`)を1場面ずつ。最後の参考文献の場面は音声なし。
    Genspark が音声を返さないと、tts.sh が自動で Gemini API(無料枠・同じ声)に切り替える(2026-12-11)。出力の行に `(Gemini API)` が付いた場面は `3-production.md` に書く。
    **tts.sh が失敗したら(Genspark も Gemini API の無料枠も使えない)、その日は見送り**、`3-production.md` に `状態: 見送り(ナレーションが作れず)` と tts.sh の最後の行を書く。作りかけは残してよい
+   s5 は音声を `morning.sh transcribe` で書き起こし、「比べるなら」と出たら頭を「筋トレ記録アプリのクラベルなら、」にして作り直す(2026-12-12 r34n)。「自重」は「じちゅう」と読まれることがあるので、ナレーションでは種目名で言う
 5. 長さ: `/Users/hajimekitamura/OVERLOAD-PLUS/marketing/tools/reel.sh durations <フォルダ>/audio` で合計を見る。台本の幅を外れたら、ナレーションの文を**削る/足す**のは台本の言い回しの範囲で(数値は変えない)。変えた文は `3-production.md` に書く
 6. 合成: `bash /Users/hajimekitamura/Desktop/KURABELL-reels/build-reel.sh <フォルダ> <フォルダ>/narr.mp4` → `/Users/hajimekitamura/OVERLOAD-PLUS/marketing/tools/add-theme.sh <フォルダ>/narr.mp4 <フォルダ>/final.mp4`
 7. `/Users/hajimekitamura/OVERLOAD-PLUS/marketing/tools/reel.sh inspect <フォルダ>/final.mp4` で長さと平均音量を控える。
