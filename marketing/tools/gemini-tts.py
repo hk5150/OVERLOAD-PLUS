@@ -16,6 +16,7 @@ import base64
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 import wave
@@ -75,23 +76,28 @@ def main():
         "response_format": {"type": "audio"},
         "generation_config": {"speech_config": [{"voice": voice}]},
     }
-    req = urllib.request.Request(
-        ENDPOINT,
-        data=json.dumps(body).encode("utf-8"),
-        headers={"x-goog-api-key": api_key(), "Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=300) as r:
-            resp = json.load(r)
-    except urllib.error.HTTPError as e:
-        detail = e.read().decode("utf-8", "replace")[:600]
-        note = "(無料枠の上限)" if e.code == 429 else ""
-        print(f"gemini-tts: HTTP {e.code}{note} {detail}", file=sys.stderr)
-        sys.exit(1)
-    except Exception as e:
-        print(f"gemini-tts: 通信に失敗: {e}", file=sys.stderr)
-        sys.exit(1)
+    data = json.dumps(body).encode("utf-8")
+    headers = {"x-goog-api-key": api_key(), "Content-Type": "application/json"}
+    resp = None
+    for attempt in range(4):
+        req = urllib.request.Request(ENDPOINT, data=data, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=300) as r:
+                resp = json.load(r)
+            break
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", "replace")[:600]
+            # 無料枠は1分に3回まで(2026-12-12 に当たった)。1分の上限なら待ってやり直す。1日の上限なら待っても戻らないので終わる
+            if e.code == 429 and "per minute" in detail and attempt < 3:
+                print("gemini-tts: 無料枠の1分の上限。65秒待ってやり直す", file=sys.stderr)
+                time.sleep(65)
+                continue
+            note = "(無料枠の上限)" if e.code == 429 else ""
+            print(f"gemini-tts: HTTP {e.code}{note} {detail}", file=sys.stderr)
+            sys.exit(1)
+        except Exception as e:
+            print(f"gemini-tts: 通信に失敗: {e}", file=sys.stderr)
+            sys.exit(1)
     raw = find_audio(resp)
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     if raw.startswith(b"RIFF"):
