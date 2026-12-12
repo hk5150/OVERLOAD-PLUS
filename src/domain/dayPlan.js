@@ -89,6 +89,18 @@ function autoDayName(muscles) {
   return groups.sort((a, b) => DAY_GROUP_ORDER.indexOf(a) - DAY_GROUP_ORDER.indexOf(b)).join("・");
 }
 
+// 部位の表示名のうち、Day 名にまだ出ていないもの。「肩」の Day なら「腕・脚・お尻」だけを返す。
+// 英字の名前は単語ごとに比べ("Charms day" に "Arms" があるとはみなさない)、単数・複数の違いは見ない("Leg day" と "Legs")。
+// 日本語は「お」を外して比べる(自動で付く Day 名は「腹」、表示名は「お腹」)
+function labelsNotInName(name, labels) {
+  const n = String(name || "").toLowerCase().replace(/-/g, " ");
+  return (labels || []).filter(label => {
+    const l = String(label).toLowerCase();
+    if (!l) return false;
+    return /^[a-z ]+$/.test(l) ? !new RegExp(`(^|[^a-z])${l.replace(/s$/, "")}s?($|[^a-z])`).test(n) : !n.includes(l.replace(/^お/, ""));
+  });
+}
+
 // 部位を変えたときの Day 名。まだ手で名前を付けていない(既定の「Day 3」か、前の部位から
 // 自動で付けた名前のまま)ときだけ付け直す。手で付けた名前(「Push」など)は触らない。
 // opts.locked: その名前の記録がすでにある。Day 名は記録の session に入っていて、前回の同じ Day・
@@ -203,6 +215,7 @@ globalThis.MUSCLE_GROUPS = MUSCLE_GROUPS;
 globalThis.groupOfMuscle = groupOfMuscle;
 globalThis.toggleMuscleGroup = toggleMuscleGroup;
 globalThis.autoDayName = autoDayName;
+globalThis.labelsNotInName = labelsNotInName;
 globalThis.nextDayName = nextDayName;
 globalThis.uniqueDayName = uniqueDayName;
 globalThis.stalestDayIndex = stalestDayIndex;

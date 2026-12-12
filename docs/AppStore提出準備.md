@@ -166,7 +166,7 @@ bare参照するコードを書いてしまい`ReferenceError: resolveIsDb is no
   各dayに`muscles`配列が必須(無いと「今日のセッション(Day 1/3・undefined)」という
   表示バグになる。実装のバリデーション(`validateWorkoutsShape`)はこの2つを必須にしていない
   ため、壊れたデータのまま起動してしまい実機確認で初めて気づいた)
-- `lastBackupAt`を設定しておかないと「まだ一度もバックアップしていません」という警告バナーが
+- `lastBackupAt`を設定しておかないと「バックアップはまだありません」という案内が
   出る。撮影用データでは適当な過去日時を入れておくと綺麗な画面になる
 - SQLiteの`legacy_migration`テーブルが一度`status='done'`になると二度と移行が走らないため、
   データを差し替えるたびに`Library/CapacitorDatabase/*.db`ファイルをアンインストール後に

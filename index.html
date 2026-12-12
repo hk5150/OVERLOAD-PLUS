@@ -203,7 +203,7 @@
     { key:'volume',     urls:['src/domain/volume.js'],
       globals:['workingSets','setVolume','exVolume','nextSetType','volumeGoalKey'] },
     { key:'dayPlan',    urls:['src/domain/dayPlan.js'],
-      globals:['STARTER_PICKS','STARTER_FULL_BODY','STARTER_MAX','starterPicks','DAY_GROUP_OF','MUSCLE_GROUPS','groupOfMuscle','toggleMuscleGroup','autoDayName','nextDayName','uniqueDayName','stalestDayIndex','addAdductorDays','dayMenuNames'] },
+      globals:['STARTER_PICKS','STARTER_FULL_BODY','STARTER_MAX','starterPicks','DAY_GROUP_OF','MUSCLE_GROUPS','groupOfMuscle','toggleMuscleGroup','autoDayName','labelsNotInName','nextDayName','uniqueDayName','stalestDayIndex','addAdductorDays','dayMenuNames'] },
     { key:'bodyMap',    urls:['src/domain/bodyMap.js'],
       globals:['mirrorBodyPath','BODY_SILHOUETTE','BODY_HEAD','BODY_REGIONS','BODY_DETAILS','bodyHitMuscles'] },
     { key:'coefficients', urls:['src/domain/coefficients.js'],
@@ -4098,6 +4098,18 @@ function App() {
     if (days >= 30) return { days, text: t("log.lastBackup", { n: days }) };
     return null;
   }, [lastBackupAt, workouts.length, hideBackupNag, lang]);
+  // 分割タブの「今日」の画面を見ているか
+  const onTodayScreen = view === "split" && !!split && !pickingSplit && splitMode === "today";
+  // 枠も色も付けない1行(以前は枠と黄色のアイコン・ボタンで、今日のカードと同じくらい目立っていた)
+  const backupRow = (margin) => (
+    <div style={{ margin, display: "flex", gap: 4, alignItems: "center", justifyContent: "center", color: C.muted, fontSize: 12 }}>
+      <span style={{ minWidth: 0, lineHeight: 1.4 }}>{backupNag.text}</span>
+      <button onClick={() => goToSettings("settings-backup")}
+        style={{ ...btn("transparent", C.muted), minHeight: 44, padding: "0 6px", fontSize: 12, fontWeight: 700, whiteSpace: "nowrap", textDecoration: "underline", textUnderlineOffset: 3 }}>{t("log.backupNow")}</button>
+      <button onClick={() => setHideBackupNag(true)} aria-label={t("log.later")}
+        style={{ ...btn("transparent", C.muted), minWidth: 44, minHeight: 44, padding: 0, fontSize: 13, lineHeight: 1 }}>✕</button>
+    </div>
+  );
 
   // ================= 画面 =================
   // 上部バーの表示条件。ノッチ帯を誰が塞ぐか(バー or header + 目隠し)がこれで決まるので、
@@ -4785,7 +4797,7 @@ function App() {
           <img src="apple-touch-icon.png" alt="KURABELL" width="30" height="30" style={{ borderRadius: 7, flexShrink: 0, display: "block" }} />
           <div style={{ fontSize: 21, fontWeight: 900, lineHeight: 1.2, letterSpacing: 0.3 }}>
             {/* 分割タブの「今日」の画面は「今日」と出す(Day の一覧に入ると「分割」) */}
-            {view === "split" && split && !pickingSplit && splitMode === "today" ? t("home.title") : t(`tab.${view}`)}
+            {onTodayScreen ? t("home.title") : t(`tab.${view}`)}
           </div>
         </div>
         {(saveStatus === "saving" || saveStatus === "saved") && (
@@ -4844,20 +4856,8 @@ function App() {
           条件(記録3件以上で未実施 or 30日以上前)は同じまま、1行にした。 */}
       {/* 設定タブではバックアップ欄そのものが見えているので出さない */}
       {/* 記録中の記録タブでも出さない(入力欄を下へ押し下げるだけ。保存の後に出れば足りる。UI レビュー A2) */}
-      {backupNag && view !== "settings" && !(view === "log" && today.length > 0) && (
-        <div style={{
-          margin: "0 16px 12px", padding: "8px 8px 8px 12px", borderRadius: 10,
-          background: C.surface, border: `1px solid ${C.border}`, display: "flex", gap: 8, alignItems: "center",
-        }}>
-          <span style={{ color: C.yellow, display: "grid" }}><Icon name="save" size={16} /></span>
-          <div style={{ flex: 1, minWidth: 0, fontSize: 13, color: C.text, lineHeight: 1.4 }}>{backupNag.text}</div>
-          <button onClick={() => goToSettings("settings-backup")} style={{ ...btn("transparent", C.yellow), padding: "6px 6px", fontSize: 13, whiteSpace: "nowrap" }}>
-            {t("log.backupNow")} ›
-          </button>
-          <button onClick={() => setHideBackupNag(true)} aria-label={t("log.later")} className="tapArea"
-            style={{ ...btn("transparent", C.muted), padding: "4px 6px", fontSize: 15, lineHeight: 1 }}>✕</button>
-        </div>
-      )}
+      {/* 「今日」の画面では、いちばん下(メニューを編集する の下)に出す。最上部だと今日の Day より先に目に入った(北村さん、2026-12-13) */}
+      {backupNag && view !== "settings" && !(view === "log" && today.length > 0) && !onTodayScreen && backupRow("0 16px 12px")}
 
       {/* ===== 記録タブ ===== */}
       {view === "log" && (
@@ -5737,8 +5737,11 @@ function App() {
             const inProgress = draftKeep == null && (startAt != null || today.some(ex => (ex.sets || []).some(s => s.warmup || (s.rir !== "" && s.rir != null))));
             const nEx = (d.exercises || []).length;
             // 部位は解剖学名(大胸筋・三角筋前部…)ではなく、まとまり(胸・肩・腕)で1行に。Day 名が部位から付けた名前(autoDayName)なら出さない
-            const parts = [...MUSCLE_GROUPS.filter(g => g.muscles.some(m => d.muscles.includes(m))).map(g => t(`mgroup.${g.id}`)),
-              ...d.muscles.filter(m => !groupOfMuscle(m)).map(muscleName)].join(t("common.listSep"));
+            const labels = [...MUSCLE_GROUPS.filter(g => g.muscles.some(m => d.muscles.includes(m))).map(g => t(`mgroup.${g.id}`)),
+              ...d.muscles.filter(m => !groupOfMuscle(m)).map(muscleName)];
+            // Day 名にもう出ている部位は繰り返さない(「肩」の下に「肩・腕・脚・お尻」と出ていた。北村さん、2026-12-13)。残りは「＋腕・脚・お尻」
+            const rest = labelsNotInName(dayName(d.name), labels);
+            const parts = rest.length === 0 ? "" : (rest.length < labels.length ? t("home.plusParts", { list: rest.join(t("common.listSep")) }) : rest.join(t("common.listSep")));
             // 今日やる部位の人体図(お疲れ様の画面・週の部位別と同じ BodyMap。北村さん、2026-12-11)。「全身」の Day は全部の部位を塗る
             const bodyHit = new Set(d.muscles.includes("全身") ? Object.keys(BODY_REGIONS)
               : d.muscles.map(normMuscle).filter(m => BODY_REGIONS[m]));
@@ -5792,6 +5795,7 @@ function App() {
                 )}
                 <button onClick={() => { setSplitMode("all"); window.scrollTo(0, 0); }}
                   style={{ ...btn("transparent", C.muted), width: "100%", padding: "14px 0", fontSize: 14, fontWeight: 500 }}>{t("home.seeMenu")}</button>
+                {backupNag && backupRow("-10px 0 0")}
               </>
             );
           })() : (

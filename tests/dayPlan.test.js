@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { loadDomainModule } from "./helpers/loadDomain.js";
 
-const { STARTER_PICKS, STARTER_FULL_BODY, starterPicks, DAY_GROUP_OF, autoDayName, nextDayName, uniqueDayName, stalestDayIndex, addAdductorDays, MUSCLE_GROUPS, groupOfMuscle, toggleMuscleGroup } = loadDomainModule("src/domain/dayPlan.js");
+const { STARTER_PICKS, STARTER_FULL_BODY, starterPicks, DAY_GROUP_OF, autoDayName, labelsNotInName, nextDayName, uniqueDayName, stalestDayIndex, addAdductorDays, MUSCLE_GROUPS, groupOfMuscle, toggleMuscleGroup } = loadDomainModule("src/domain/dayPlan.js");
 
 // EXERCISE_DB は index.html の #appsrc の中にあるので、文字列から名前と部位を拾う
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
@@ -438,5 +438,25 @@ describe("MUSCLE_GROUPS(部位を選ぶ画面のまとまり)", () => {
     expect(toggleMuscleGroup(["大胸筋", "三角筋中部"], sh)).toEqual(["大胸筋", "三角筋中部", "三角筋前部", "三角筋後部"]);
     expect(toggleMuscleGroup(["大胸筋", "三角筋前部", "三角筋中部", "三角筋後部"], sh)).toEqual(["大胸筋"]);
     expect(toggleMuscleGroup(undefined, sh)).toEqual(sh.muscles);
+  });
+});
+
+describe("labelsNotInName(Day 名にもう出ている部位を繰り返さない)", () => {
+  it("Day 名に出ている部位だけを除く", () => {
+    expect(labelsNotInName("肩", ["肩", "腕", "脚", "お尻"])).toEqual(["腕", "脚", "お尻"]);
+    expect(labelsNotInName("胸・背中の日", ["胸", "背中"])).toEqual([]);
+  });
+  it("部位が出ていない名前なら全部返す", () => {
+    expect(labelsNotInName("Push", ["胸", "肩", "腕"])).toEqual(["胸", "肩", "腕"]);
+    expect(labelsNotInName("", ["胸"])).toEqual(["胸"]);
+  });
+  it("英語は大文字小文字を無視し、単語ごとに比べる", () => {
+    expect(labelsNotInName("shoulders", ["Shoulders", "Arms"])).toEqual(["Arms"]);
+    expect(labelsNotInName("Charms day", ["Arms"])).toEqual(["Arms"]);
+    expect(labelsNotInName("Full-body", ["Full body"])).toEqual([]);
+  });
+  it("英語の単数形と、日本語の「お」の有無は同じとみなす", () => {
+    expect(labelsNotInName("Leg day", ["Legs", "Glutes"])).toEqual(["Glutes"]);
+    expect(labelsNotInName("胸・腹 2", ["胸", "腕", "お腹"])).toEqual(["腕"]);
   });
 });

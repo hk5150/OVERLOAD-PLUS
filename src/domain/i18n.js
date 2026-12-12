@@ -254,8 +254,8 @@ const STRINGS = {
   "log.discard":       { ja: "破棄する",               en: "Discard" },
   "log.backupNow":     { ja: "書き出す",               en: "Export" },
   "log.later":         { ja: "あとで",                 en: "Later" },
-  "log.neverBackedUp": { ja: "まだ一度もバックアップしていません。", en: "You have never made a backup." },
-  "log.lastBackup":    { ja: "前回のバックアップから{n}日経過しています。", en: "{n} days since your last backup." },
+  "log.neverBackedUp": { ja: "バックアップはまだありません", en: "No backup yet" },
+  "log.lastBackup":    { ja: "前回のバックアップから{n}日", en: "{n} days since your last backup" },
 
   // ---- 今日のメニュー ----
   "menu.title":        { ja: "今日のメニュー",         en: "Today's menu" },
@@ -456,6 +456,7 @@ const STRINGS = {
   "split.backToToday": { ja: "‹ 今日に戻る",            en: "‹ Back to today" },
   // 起動直後の「今日」の画面(2026-11-29)
   "home.title":        { ja: "今日は何の日？",          en: "What's today?" },
+  "home.plusParts":    { ja: "＋{list}", en: "+ {list}" },
   "home.dayOf":        { ja: "Day {n}/{total}",        en: "Day {n} of {total}" },
   "home.sinceLast":    { ja: "前回から{n}日",           en: "Last done {n}d ago" },
   "home.firstTime":    { ja: "このDayは初めて",         en: "First time on this day" },
