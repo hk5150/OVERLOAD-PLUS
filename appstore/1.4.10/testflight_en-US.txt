@@ -1,0 +1,6 @@
+What to check in 1.4.10 (56), all on the "What's today?" screen you see when the app opens:
+1. Your other days should be listed below today's card, smaller and dimmer. Tapping one should make it today.
+2. The body map on today's card should show only today's muscles in red.
+3. The backup reminder should be one small line at the bottom of the screen. Export should open the backup section in Settings.
+4. Muscles already in the day's name should not be repeated on the line below it ("Shoulders" is followed by "+ Arms, Legs, Glutes").
+5. Start and "Edit your split" should work as before.
