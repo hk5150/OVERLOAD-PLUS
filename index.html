@@ -209,7 +209,7 @@
     { key:'coefficients', urls:['src/domain/coefficients.js'],
       globals:['resolveCoefficients','absorbBuiltinNameClash','backfillBwFactor','BW_BACKFILL_NAMES','beforeLegBw'] },
     { key:'insight',    urls:['src/domain/insight.js'],
-      globals:['exerciseInsight','topSetOf','workoutScore','setDelta','compareWithPrevious','normalizeWeeklyGoal','weekProgress','suggestWeeklyGoal'] },
+      globals:['exerciseInsight','topSetOf','workoutScore','setDelta','compareWithPrevious','normalizeWeeklyGoal','weekProgress','suggestWeeklyGoal','yearReviewYears','yearReviewDefaultYear','yearReviewNoticeYear','yearReview','lastWorkoutGap'] },
     { key:'restNotifications', urls:['src/domain/restNotifications.js'],
       globals:['REST_NOTIFY_MINUTES','REST_NOTIFY_CHOICES','restNotifyId','normalizeRestNotifyMinutes','buildRestNotifications','restNotificationsAvailable','ensureRestNotificationPermission','checkRestNotificationPermission','scheduleRestNotifications','cancelRestNotifications','clearDeliveredRestNotifications','toNativeRestNotifications','REST_ACTIVITY_STALE_MINUTES','buildRestActivityState','syncRestActivity','WORKOUT_REMINDER_IDS','normalizeWorkoutReminder','suggestWorkoutReminder','buildWorkoutReminders','cancelWorkoutReminders','scheduleWorkoutReminders','SAVE_REMINDER_IDLE_MS','hasSavableSets','scheduleSaveReminder','cancelSaveReminder','clearDeliveredSaveReminder','onSaveReminderTap'] },
     { key:'iap',        urls:['src/domain/iap.js'],
@@ -971,6 +971,8 @@ class ErrorBoundary extends React.Component {
 // 新規インストール時、および全データ削除後の既定値(clearAllで再利用し、削除直後に古いprofileが復活しないようにする)
 // defaultProfile() と同じフィールドを持たせる。ここに書き忘れると、初回起動と
 // 「全データ削除」直後だけ値がundefinedになり、設定タブの選択状態が消える。
+// 「今日」の画面の案内を ✕ で閉じた印(Preferences 止まり。SQLite にもバックアップにも入れない)
+const HOME_CLOSED_KEY = "home-notices-closed";
 const DEFAULT_PROFILE = { bodyweight: 70, soundOn: true, defTargetReps: 10, defIncrement: 2.5, lang: null, unit: null, aiService: DEFAULT_AI_SERVICE, healthOn: false, healthBwAt: 0, restNotifyMinutes: [1, 2, 3], restLiveActivity: false, restAutoExpand: true, workoutReminder: { on: false, days: [1, 3, 5], time: "19:00" }, saveReminder: true, weeklyGoal: null, weeklyGoalAsked: false };
 
 // ================= アプリ本体 =================
@@ -2021,15 +2023,8 @@ function App() {
     } catch { /* noop */ }
   };
 
-  // 1回分の記録を 1080×1350(Instagram のフィードの縦長)に描く。外部の画像・フォントは使わない
-  // (数字は同梱の Barlow Condensed、日本語は端末のフォント、アイコンは同梱の icon-192.png)。
-  // 1.4.1 で作り直した(北村さん「ブラッシュアップ必要」「点数とか出せない?」)。アプリの売りの「前回と比べて伸びが見える」を
-  // 画像でも見せる: 総ボリュームの前回比、種目ごとの前回との差、今日のスコア(src/domain/insight.js の workoutScore)。
-  // 試作は .playwright-mcp/store-v6/insta-mock.html(gitignore)。種目は5つまで、各種目のトップセットを出す
-  // story = true でストーリー用(1080×1920)。見出しから人体図までは同じで、一覧に全種目・全セットを並べる
-  // (北村さん「トレーニングメニューをもっと詳しく」、2026-10-12。投稿用とどちらかを選べる)。
-  // ストーリーは上下に Instagram の表示(名前・返信欄)が重なるので、上を OY、下を FOOT_UP だけ空ける
-  const drawWorkoutImage = async (entry, summary, story = false) => {
+  // 共有する画像の土台(1回分の記録と、年間のまとめで共用): 大きさ・余白・角丸・見出しのロゴ・足もと
+  const imageCanvas = async (story) => {
     try { await Promise.all([document.fonts.load("800 80px 'Barlow Condensed'"), document.fonts.load("600 40px 'Barlow Condensed'")]); } catch { /* 無ければ代わりの字形で描く */ }
     const icon = await new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = "icon-192.png"; });
     const W = 1080, H = story ? 1920 : 1350, P = 80;
@@ -2047,6 +2042,37 @@ function App() {
     };
     const ja = lang !== "en";
     g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+    // 見出し: アイコンと KURABELL。ロゴの右に「Workout Log」(App Store の英語名と同じ。北村さん、2026-10-11)。KURABELL と下端を揃えて小さく
+    const drawBrand = () => {
+      if (icon) { g.save(); rr(P, 64, 72, 72, 18); g.clip(); g.drawImage(icon, P, 64, 72, 72); g.restore(); }
+      g.textBaseline = "middle"; g.textAlign = "left";
+      g.fillStyle = C.text; g.font = `800 48px ${BAR}`; g.fillText("KURABELL", P + (icon ? 92 : 0), 101);
+      const kw = g.measureText("KURABELL").width;
+      g.textBaseline = "alphabetic"; g.fillStyle = C.muted; g.font = `600 34px ${BAR}`;
+      g.fillText("Workout Log", P + (icon ? 92 : 0) + kw + 12, 118);
+    };
+    // 足もと: キャッチと Instagram のアカウント(KURABELL の文字は見出しだけにする)。FB は足もとの線の高さ
+    const FB = H - FOOT_UP - 124;
+    const drawFooter = () => {
+      g.fillStyle = C.border; g.fillRect(P, FB, W - P * 2, 2);
+      g.textBaseline = "alphabetic";
+      g.textAlign = "left"; g.fillStyle = C.muted; g.font = `700 32px ${FONT_UI}`; g.fillText(t("img.tagline"), P, FB + 60);
+      g.textAlign = "right"; g.font = `600 34px ${BAR}`;
+      g.fillText(lang === "en" ? "@kurabell_workout_log_en" : "@kurabell_workout_log_jp", W - P, FB + 60);
+    };
+    return { cv, g, W, P, OY, BAR, rr, ja, FB, drawBrand, drawFooter };
+  };
+
+  // 1回分の記録を 1080×1350(Instagram のフィードの縦長)に描く。外部の画像・フォントは使わない
+  // (数字は同梱の Barlow Condensed、日本語は端末のフォント、アイコンは同梱の icon-192.png)。
+  // 1.4.1 で作り直した(北村さん「ブラッシュアップ必要」「点数とか出せない?」)。アプリの売りの「前回と比べて伸びが見える」を
+  // 画像でも見せる: 総ボリュームの前回比、種目ごとの前回との差、今日のスコア(src/domain/insight.js の workoutScore)。
+  // 試作は .playwright-mcp/store-v6/insta-mock.html(gitignore)。種目は5つまで、各種目のトップセットを出す
+  // story = true でストーリー用(1080×1920)。見出しから人体図までは同じで、一覧に全種目・全セットを並べる
+  // (北村さん「トレーニングメニューをもっと詳しく」、2026-10-12。投稿用とどちらかを選べる)。
+  // ストーリーは上下に Instagram の表示(名前・返信欄)が重なるので、上を OY、下を FOOT_UP だけ空ける
+  const drawWorkoutImage = async (entry, summary, story = false) => {
+    const { cv, g, W, P, OY, BAR, rr, ja, FB, drawBrand, drawFooter } = await imageCanvas(story);
 
     // 比べる相手: 今日の記録より前の、同じ Day の最新(ボリューム)と、同じ種目を含む最新(トップセット)
     const t0 = Date.parse(entry.date);
@@ -2076,13 +2102,7 @@ function App() {
     // 見出しから人体図までは、ストーリーでは OY だけ下げて描く
     g.save(); g.translate(0, OY);
     // 見出し: アイコンと KURABELL / 日付と曜日
-    if (icon) { g.save(); rr(P, 64, 72, 72, 18); g.clip(); g.drawImage(icon, P, 64, 72, 72); g.restore(); }
-    g.textBaseline = "middle"; g.textAlign = "left";
-    g.fillStyle = C.text; g.font = `800 48px ${BAR}`; g.fillText("KURABELL", P + (icon ? 92 : 0), 101);
-    // ロゴの右に「Workout Log」(App Store の英語名と同じ。北村さん、2026-10-11)。KURABELL と下端を揃えて小さく
-    const kw = g.measureText("KURABELL").width;
-    g.textBaseline = "alphabetic"; g.fillStyle = C.muted; g.font = `600 34px ${BAR}`;
-    g.fillText("Workout Log", P + (icon ? 92 : 0) + kw + 12, 118);
+    drawBrand();
     g.textBaseline = "middle";
     const d = new Date(entry.date), wd = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][d.getDay()];
     g.textAlign = "right"; g.fillStyle = C.muted; g.font = `600 38px ${BAR}`;
@@ -2166,7 +2186,7 @@ function App() {
       });
     }
     g.restore();
-    const LT = LIST_TOP + OY, FB = H - FOOT_UP - 124; // 一覧の上端と、足もとの線
+    const LT = LIST_TOP + OY; // 一覧の上端
     g.fillStyle = C.border; g.fillRect(P, LT, W - P * 2, 2);
 
     // 前回との差(重量が上がった・同じ重量で回数が伸びた・同じ・それ以外は前回の数字だけ)
@@ -2310,20 +2330,19 @@ function App() {
     }
     }
 
-    // 足もと: キャッチと Instagram のアカウント(KURABELL の文字は見出しだけにする)
-    g.fillStyle = C.border; g.fillRect(P, FB, W - P * 2, 2);
-    g.textAlign = "left"; g.fillStyle = C.muted; g.font = `700 32px ${FONT_UI}`; g.fillText(t("img.tagline"), P, FB + 60);
-    g.textAlign = "right"; g.font = `600 34px ${BAR}`;
-    g.fillText(lang === "en" ? "@kurabell_workout_log_en" : "@kurabell_workout_log_jp", W - P, FB + 60);
+    drawFooter();
     return cv;
   };
 
   // 画像を作って共有する。お疲れ様の画面(where = "finish")と、履歴の各日(where = "hist:<位置>")から呼ぶ
-  const shareImageOf = async (entry, summary, where, story = false) => {
+  const shareImageOf = (entry, summary, where, story = false) =>
+    shareCanvas(() => drawWorkoutImage(entry, summary, story), `kurabell-${new Date(entry.date).toLocaleDateString("sv-SE")}${story ? "-story" : ""}.png`, where);
+  // draw() が返す canvas を PNG にして、iOS は共有シート、Web 版はダウンロードへ渡す(年間のまとめと共用)
+  const shareCanvas = async (draw, fileName, where) => {
     if (imageBusy) return;
     setImageBusy(true); setImageError(null);
     try {
-      const cv = await drawWorkoutImage(entry, summary, story);
+      const cv = await draw();
       const dataUrl = cv.toDataURL("image/png");
       if (fileExportAvailable()) {
         const r = await shareImageFile(dataUrl.split(",")[1]);
@@ -2331,7 +2350,7 @@ function App() {
       } else {
         // Web 版はダウンロード
         const a = document.createElement("a");
-        a.href = dataUrl; a.download = `kurabell-${new Date(entry.date).toLocaleDateString("sv-SE")}${story ? "-story" : ""}.png`;
+        a.href = dataUrl; a.download = fileName;
         document.body.appendChild(a); a.click(); a.remove();
       }
     } catch { setImageError(where); }
@@ -2347,6 +2366,128 @@ function App() {
     workouts.forEach(x => { if (x === w || !(Date.parse(x.date) < t0)) return; x.exercises.forEach(ex => { pastBest[ex.name] = Math.max(pastBest[ex.name] || 0, bestOf(ex)); }); });
     const prKeys = w.exercises.filter(ex => (pastBest[ex.name] || 0) > 0 && bestOf(ex) > pastBest[ex.name] + 0.01).map(ex => ex.name);
     shareImageOf(w, { title: t("watch.finishedTitle"), prKeys }, `hist:${idx}`, story);
+  };
+
+  // ---- 年間のまとめ(「2026年のまとめ」。docs/次の施策_2026-12.md)----
+  // 数字は src/domain/insight.js の yearReview。開いたときだけ計算する(入口の有無は年ごとの回数だけで決まる)
+  const reviewYears = useMemo(() => yearReviewYears(workouts, Date.now()), [workouts]);
+  const [yearOpen, setYearOpen] = useState(null);       // 開いている年
+  const [yearPreview, setYearPreview] = useState(null); // { key, url } か { key, failed: true }
+  const yearData = useMemo(() => yearOpen == null ? null : yearReview(workouts, yearOpen, profile.weeklyGoal, Date.now(), {
+    volumeOf: exVolume, conv: UNIT_CONV,
+    best1RMOf: (ex) => workingSets(ex).reduce((m, s) => (s.assisted || !s.reps || s.reps < 1) ? m : Math.max(m, est1RM(setEff(ex, s), s.reps, repsUncapped(ex))), 0),
+  }), [yearOpen, workouts, profile.weeklyGoal, profile.bodyweight, exerciseOverrides, customExercises, unit]);
+  useEffect(() => {
+    setYearPreview(null);
+    if (!yearData) return;
+    let alive = true;
+    drawYearImage(yearData).then(cv => { if (alive) setYearPreview({ url: cv.toDataURL("image/png") }); })
+      .catch(() => { if (alive) setYearPreview({ failed: true }); });
+    return () => { alive = false; };
+  }, [yearData, lang]);
+  const openYearReview = (year) => { setImageError(null); setYearOpen(year); };
+  const shareYearImage = (story) => yearData && shareCanvas(() => drawYearImage(yearData, story), `kurabell-${yearData.year}${story ? "-story" : ""}.png`, "year");
+
+  // 「今日」の画面の控えめな案内2つ(年間のまとめ・久しぶりに開いたとき)を ✕ で閉じた印。
+  // 読み込むまで(null)は出さない(閉じた案内が起動のたびに一瞬見えないように)。バックアップには入れない
+  const [homeClosed, setHomeClosed] = useState(null); // { year: 閉じた年, gap: 閉じたときの最後の記録の日時 }
+  useEffect(() => {
+    (async () => {
+      let v = null;
+      try { v = JSON.parse((await store.get(HOME_CLOSED_KEY))?.value || "{}"); } catch { /* 読めなければ閉じていない扱い */ }
+      setHomeClosed(v && typeof v === "object" ? v : {});
+    })();
+  }, []);
+  const closeHome = (patch) => {
+    const next = { ...homeClosed, ...patch };
+    setHomeClosed(next);
+    store.set(HOME_CLOSED_KEY, JSON.stringify(next)).catch(() => {});
+  };
+
+  // 年間のまとめを 1080×1350(投稿用)か 1080×1920(ストーリー用)に描く。0 の項目(自己ベストの更新が無い等)は載せない
+  const drawYearImage = async (r, story = false) => {
+    const { cv, g, W, P, OY, BAR, ja, FB, drawBrand, drawFooter } = await imageCanvas(story);
+    const LAB = ja ? FONT_UI : BAR; // 英語のラベルは数字と同じ字形
+    const fit = (txt, size, max, weight, font) => { // 幅に収まるまで文字を縮める
+      let z = size; g.font = `${weight} ${z}px ${font}`;
+      while (z > 24 && g.measureText(txt).width > max) { z -= 2; g.font = `${weight} ${z}px ${font}`; }
+      return z;
+    };
+    g.save(); g.translate(0, OY);
+    drawBrand();
+    g.textBaseline = "alphabetic"; g.textAlign = "left";
+    g.fillStyle = C.text; g.font = `800 72px ${FONT_UI}`; g.fillText(t("year.title", { y: r.year }), P, 236);
+    // 左: 記録の回数(主役) / 右: 総ボリューム
+    const label = (txt, x, y, align = "left") => { g.textAlign = align; g.fillStyle = C.muted; g.font = `600 32px ${LAB}`; g.fillText(txt, x, y); g.textAlign = "left"; };
+    label(t("year.count"), P, 316);
+    g.fillStyle = C.yellow; g.font = `800 210px ${BAR}`;
+    const cnt = String(r.count); g.fillText(cnt, P - 2, 490);
+    const cw = g.measureText(cnt).width;
+    if (ja) { g.fillStyle = C.muted; g.font = `700 52px ${FONT_UI}`; g.fillText("回", P + cw + 4, 486); }
+    label(t("year.volume"), W - P, 316, "right");
+    const vol = Math.round(toU(r.volume)).toLocaleString();
+    g.font = `700 56px ${BAR}`; const uw = g.measureText(uLabel()).width + 10;
+    g.textAlign = "right"; g.fillStyle = C.muted; g.fillText(uLabel(), W - P, 486);
+    fit(vol, 120, W - P * 2 - cw - (ja ? 70 : 10) - uw - 40, 800, BAR);
+    g.fillStyle = C.text; g.fillText(vol, W - P - uw, 486);
+    g.restore();
+
+    // 下の残り: 月ごとの棒 → 4つの数 → いちばん伸びた種目。ストーリーは縦に余るので棒を高くする
+    const top0 = 560 + OY;
+    const cells = [
+      // 単位は日本語だけ添える。英語はラベルが「WEEKS TRAINED」なので、数の後にも WEEKS と書くと二重になる(連続の週数だけは要る)
+      [r.weeks, t("year.weeks"), ja ? "週" : ""],
+      // 1週だけの「連続」は出さない(分割タブの「○週連続」と同じく2週目から)
+      r.goalStreak >= 2 ? [r.goalStreak, t("year.goalStreak", { goal: normalizeWeeklyGoal(profile.weeklyGoal) }), t("year.unitWeek")] : null,
+      r.prCount > 0 ? [r.prCount, t("year.prs"), ja ? "種目" : ""] : null,
+      r.beaten > 0 ? [r.beaten, t("year.beaten"), ja ? "セット" : ""] : null,
+    ].filter(Boolean);
+    const rowsN = Math.ceil(cells.length / 2), ROW = story ? 176 : 140;
+    const bestH = r.improved ? (story ? 190 : 158) : 0;
+    const gridTop = FB - bestH - rowsN * ROW;
+    // 棒
+    const max = Math.max(...r.months), base = gridTop - (story ? 96 : 74), barTop = top0 + 40;
+    const slot = (W - P * 2) / 12, bw = 44;
+    r.months.forEach((n, i) => {
+      const cx = P + slot * i + slot / 2, h = n > 0 ? Math.max(8, (base - barTop) * n / max) : 3;
+      g.fillStyle = n > 0 ? (n === max ? C.yellow : C.grey) : C.border;
+      g.fillRect(cx - bw / 2, base - h, bw, h);
+      g.textAlign = "center";
+      if (n > 0) { g.fillStyle = n === max ? C.yellow : C.text; g.font = `700 30px ${BAR}`; g.fillText(String(n), cx, base - h - 10); }
+      g.fillStyle = C.muted; g.font = `600 26px ${LAB}`; g.fillText(t("year.month", { m: ja ? i + 1 : "JFMAMJJASOND"[i] }), cx, base + 36);
+    });
+    // 4つの数(2列)。箱に入れず、線で区切る
+    const colW = (W - P * 2) / 2;
+    cells.forEach(([n, lab, unitTxt], i) => {
+      const x = P + (i % 2) * colW, y = gridTop + Math.floor(i / 2) * ROW;
+      if (i % 2 === 0) { g.fillStyle = C.border; g.fillRect(P, y, W - P * 2, 2); }
+      g.textAlign = "left"; g.fillStyle = C.muted;
+      fit(lab, 30, colW - 24, 600, LAB); g.fillText(lab, x, y + (story ? 56 : 44));
+      g.fillStyle = C.text; g.font = `800 84px ${BAR}`; g.fillText(String(n), x - 2, y + (story ? 144 : 120));
+      const nw = g.measureText(String(n)).width;
+      g.fillStyle = C.muted; g.font = `700 32px ${LAB}`; g.fillText(unitTxt, x + nw + 8, y + (story ? 144 : 120));
+    });
+    // いちばん伸びた種目
+    if (r.improved) {
+      const im = r.improved, y = FB - bestH;
+      g.fillStyle = C.border; g.fillRect(P, y, W - P * 2, 2);
+      label(t("year.improved"), P, y + (story ? 58 : 46));
+      const by = y + (story ? 142 : 118);
+      const plus = `+${im.diff}${uLabel()}`;
+      g.textAlign = "right"; g.fillStyle = C.green; g.font = `800 84px ${BAR}`; g.fillText(plus, W - P, by);
+      const pw = g.measureText(plus).width;
+      // 自重種目の重さは加重分なので、0 は「BW」、それ以外は「BW+10」(1回分の画像と同じ書き方)
+      const bwEx = (im.ex.bwFactor || 0) > 0;
+      const wt = (w) => bwEx ? (w > 0 ? `BW+${w}` : "BW") : String(w);
+      const range = `${wt(im.from)} → ${wt(im.to)}${uLabel()}`;
+      g.fillStyle = C.muted; g.font = `600 34px ${BAR}`; g.fillText(range, W - P, y + (story ? 58 : 46));
+      g.textAlign = "left"; g.fillStyle = C.text; g.font = `700 44px ${FONT_UI}`;
+      let name = exName(im.name);
+      while (g.measureText(name).width > W - P * 2 - pw - 28 && name.length > 2) name = name.slice(0, -2) + "…";
+      g.fillText(name, P, by - 6);
+    }
+    drawFooter();
+    return cv;
   };
 
   // 記録中の種目の最大重量(実際に挙げた重量。回数1以上のセットのみ)
@@ -4147,6 +4288,15 @@ function App() {
     </div>
   );
 
+  // 「3週間前」。2か月を過ぎたら月で言う
+  const gapAgoText = (gap) => gap.days >= 60 ? t("gap.months", { n: Math.floor(gap.days / 30) }) : t("gap.weeks", { n: gap.weeks });
+  // 「70kg×9 RIR1」。自重種目は加重分なので「BW+10kg」、加重なしは「BW」
+  const gapSetText = (ex, s) => {
+    const w = wU(num(s.weight)), bw = (ex.bwFactor || 0) > 0;
+    const wt = w > 0 ? `${bw ? "BW+" : ""}${w}${uLabel()}` : "BW";
+    return `${wt}×${Math.round(num(s.reps))}${s.rir !== "" && s.rir != null ? ` RIR${s.rir}` : ""}`;
+  };
+
   // ================= 画面 =================
   // 上部バーの表示条件。ノッチ帯を誰が塞ぐか(バー or header + 目隠し)がこれで決まるので、
   // 参照する3箇所で条件がずれないよう1つにまとめる。
@@ -4363,6 +4513,40 @@ function App() {
             }}>
             {t("log.toCurrent")}
           </button>
+        </div>
+      )}
+
+      {/* ===== 年間のまとめ(画像の下見と共有)。入口は履歴タブと、年末年始だけ「今日」の画面の上 ===== */}
+      {yearOpen != null && yearData && (
+        <div role="dialog" aria-modal="true" aria-label={t("year.title", { y: yearOpen })}
+          style={{ position: "fixed", inset: 0, zIndex: 110, background: C.bg, display: "flex", flexDirection: "column", overflowY: "auto",
+            padding: "calc(16px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))" }}>
+          <div style={{ maxWidth: 460, width: "100%", margin: "0 auto", flex: 1, display: "flex", flexDirection: "column", gap: 12 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              {/* ほかの年も3回以上の記録があれば選べる */}
+              <div style={{ flex: 1, minWidth: 0, display: "flex", gap: 6, overflowX: "auto" }}>
+                {reviewYears.length > 1
+                  ? reviewYears.map(y => <button key={y} aria-pressed={y === yearOpen} onClick={() => openYearReview(y)} style={{ ...chip(y === yearOpen), flexShrink: 0, minHeight: 40 }}>{t("year.chip", { y })}</button>)
+                  : <h2 style={{ fontSize: 18, fontWeight: 900, margin: 0 }}>{t("year.title", { y: yearOpen })}</h2>}
+              </div>
+              <button onClick={() => setYearOpen(null)} aria-label={t("common.close")}
+                style={{ ...btn(C.surface2, C.text), width: 44, height: 44, padding: 0, fontSize: 15, flexShrink: 0 }}>✕</button>
+            </div>
+            <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              {yearPreview?.url
+                ? <img src={yearPreview.url} alt={t("year.alt", { y: yearData.year, n: yearData.count, vol: Math.round(toU(yearData.volume)).toLocaleString(), unit: uLabel() })}
+                    style={{ width: "100%", height: "auto", display: "block", borderRadius: 12, border: `1px solid ${C.border}` }} />
+                : <div style={{ color: yearPreview?.failed ? C.red : C.muted, fontSize: 13 }}>{yearPreview?.failed ? t("year.failed") : t("common.loading")}</div>}
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              {[false, true].map(story => (
+                <button key={String(story)} onClick={() => shareYearImage(story)} disabled={imageBusy}
+                  style={{ ...btn(story ? C.surface2 : C.yellow, story ? C.text : C.bg), flex: 1, padding: 14, fontSize: 14, border: `1px solid ${story ? C.border : C.yellow}`, display: "flex", alignItems: "center", justifyContent: "center", gap: 7, opacity: imageBusy ? 0.6 : 1 }}>
+                  <Icon name="share" size={16} />{t(story ? "finish.imageStory" : "finish.imagePost")}</button>
+              ))}
+            </div>
+            {imageError === "year" && <div role="alert" style={{ fontSize: 12, color: C.red, textAlign: "center" }}>{t("finish.imageFailed")}</div>}
+          </div>
         </div>
       )}
 
@@ -5703,6 +5887,19 @@ function App() {
       {view === "split" && (
         <div style={{ padding: "0 16px" }}>
           {/* 見出し(タブ名)は上の header に出るので、ここでは繰り返さない */}
+          {/* 年間のまとめの案内。12/20〜1/15 だけ、枠を付けない1行で(src/domain/insight.js の yearReviewNoticeYear) */}
+          {!pickingSplit && (!split || splitMode === "today") && homeClosed && (() => {
+            const y = yearReviewNoticeYear(workouts, Date.now());
+            if (y == null || homeClosed.year === y) return null;
+            return (
+              <div style={{ display: "flex", alignItems: "center", margin: "-6px 0 6px" }}>
+                <button onClick={() => openYearReview(y)}
+                  style={{ ...btn("transparent", C.text), flex: 1, minWidth: 0, minHeight: 44, padding: "0 4px", fontSize: 14, fontWeight: 700, textAlign: "left" }}>{t("year.notice", { y })} ›</button>
+                <button onClick={() => closeHome({ year: y })} aria-label={t("common.close")}
+                  style={{ ...btn("transparent", C.muted), width: 44, minHeight: 44, padding: 0, fontSize: 13 }}>✕</button>
+              </div>
+            );
+          })()}
           {/* 週の目標(1.4.8)。目標があれば「今週 1 / 3回 ●○○ 3週連続」。週は月曜から(src/domain/insight.js の weekProgress)。
               目標が無く、分割で記録したことがあり、まだ聞いていない人には1回だけ「週の目標を決めましょう」 */}
           {/* 「今日」の画面だけに出す(Day の一覧は「メニュー」なので、進み具合は重ねない) */}
@@ -5819,6 +6016,27 @@ function App() {
                     style={{ ...btn(C.yellow, C.bg), width: "100%", padding: 16, fontSize: 18, fontWeight: 900, marginTop: 16 }}>
                     {inProgress ? t("home.continue") : t("home.start")}</button>
                 </div>
+                {/* 14日以上空けて開いたとき、そのときの記録をそのまま見せる。重さは勧めず、空いたことも責めない。
+                    次の記録を保存すると消え、✕ でも閉じられる(その記録の間だけ。docs/次の施策_2026-12.md) */}
+                {homeClosed && (() => {
+                  const gap = lastWorkoutGap(workouts, Date.now());
+                  if (!gap || homeClosed.gap === gap.date) return null;
+                  return (
+                    <section aria-label={t("gap.title", { ago: gapAgoText(gap), date: fmtDate(gap.date) })}
+                      style={{ position: "relative", padding: "12px 16px", borderRadius: 10, background: C.surface, border: `1px solid ${C.border}`, marginBottom: 20 }}>
+                      <button onClick={() => closeHome({ gap: gap.date })} aria-label={t("common.close")}
+                        style={{ ...btn("transparent", C.muted), position: "absolute", top: 0, right: 0, width: 44, height: 44, padding: 0, fontSize: 13 }}>✕</button>
+                      <div style={{ fontSize: 14, fontWeight: 800, paddingRight: 32 }}>{t("gap.title", { ago: gapAgoText(gap), date: fmtDate(gap.date) })}</div>
+                      <div style={{ color: C.muted, fontSize: 12, margin: "2px 0 8px" }}>{t("gap.sub")}</div>
+                      {gap.exercises.map(({ ex, top }, j) => (
+                        <div key={j} style={{ display: "flex", alignItems: "baseline", gap: 10, fontSize: 13, lineHeight: 1.9 }}>
+                          <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{exName(ex.name)}</span>
+                          <span style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 17, fontWeight: 600, whiteSpace: "nowrap" }}>{gapSetText(ex, top)}</span>
+                        </div>
+                      ))}
+                    </section>
+                  );
+                })()}
                 {/* ほかの Day も、今日のカードより小さく薄く並べる(北村さん、2026-12-11)。押すとその Day を今日にする(一覧の「今日はこれ」と同じ) */}
                 {split.days.length > 1 && (
                   <div role="group" aria-label={t("home.otherDays")} style={{ marginBottom: 4 }}>
@@ -6281,6 +6499,19 @@ function App() {
                   {showAllPr ? t("pr.showLess", { n: PR_ROWS_FOLDED }) : t("pr.showAll", { n: rows.length })}</button>
               )}
             </div>
+            );
+          })()}
+
+          {/* 年間のまとめ。記録が3回以上ある年だけ(src/domain/insight.js の YEAR_REVIEW_MIN) */}
+          {reviewYears.length > 0 && (() => {
+            const y = yearReviewDefaultYear(workouts, Date.now());
+            return (
+              <button onClick={() => openYearReview(y)}
+                style={{ ...btn(C.surface, C.text), width: "100%", minHeight: 52, padding: "12px 14px", marginBottom: 16, border: `1px solid ${C.border}`, display: "flex", alignItems: "center", gap: 8, fontSize: 14, textAlign: "left" }}>
+                <Icon name="share" size={16} color={C.muted} />
+                <span style={{ flex: 1, minWidth: 0 }}>{t("year.title", { y })}</span>
+                <span aria-hidden="true" style={{ color: C.muted }}>›</span>
+              </button>
             );
           })()}
 

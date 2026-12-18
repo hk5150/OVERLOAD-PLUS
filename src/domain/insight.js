@@ -288,6 +288,136 @@ function suggestWeeklyGoal(workouts, now) {
   return clamp(sum / weeks);
 }
 
+// ── 年間のまとめ(「2026年のまとめ」の画像。docs/次の施策_2026-12.md)──
+// 年は端末の時刻で区切る。記録が YEAR_REVIEW_MIN 回に満たない年は出さない(数字がほとんど 0 の画像になる)。
+const YEAR_REVIEW_MIN = 3;
+
+// 年ごとの記録を日付順に。日付が読めない記録と、今より後の年(日付の打ち間違い)は除く
+function workoutsByYear(workouts, now) {
+  const thisYear = new Date(now).getFullYear();
+  const m = new Map();
+  for (const w of workouts || []) {
+    const t = new Date(w && w.date).getTime();
+    if (!isFinite(t)) continue;
+    const y = new Date(t).getFullYear();
+    if (y > thisYear) continue;
+    if (!m.has(y)) m.set(y, []);
+    m.get(y).push(w);
+  }
+  return m;
+}
+
+// まとめを作れる年(新しい順)
+function yearReviewYears(workouts, now) {
+  return [...workoutsByYear(workouts, now)].filter(([, ws]) => ws.length >= YEAR_REVIEW_MIN).map(([y]) => y).sort((a, b) => b - a);
+}
+
+// 最初に見せる年。1月は、終わったばかりの前の年を先に見せる。無ければ作れる年のうち一番新しい年
+function yearReviewDefaultYear(workouts, now) {
+  const years = yearReviewYears(workouts, now);
+  const d = new Date(now);
+  if (d.getMonth() === 0 && years.includes(d.getFullYear() - 1)) return d.getFullYear() - 1;
+  return years.length ? years[0] : null;
+}
+
+// 「今日」の画面の上に案内を出す期間(12/20〜1/15)なら、その年。1月に入ったら前の年のまとめを案内する
+function yearReviewNoticeYear(workouts, now) {
+  const d = new Date(now), m = d.getMonth(), day = d.getDate();
+  const y = m === 11 && day >= 20 ? d.getFullYear() : m === 0 && day <= 15 ? d.getFullYear() - 1 : null;
+  return y != null && yearReviewYears(workouts, now).includes(y) ? y : null;
+}
+
+// 1年分の数字。deps は種目マスターと単位の解決(#appsrc 側の責務):
+//   volumeOf(ex): その種目のボリューム(kg) / best1RMOf(ex): その日の推定1RMの最高(0 なら無し) / conv: UNIT_CONV
+// 戻り値:
+//   count 記録の回数 / volume 合計(kg) / months 月ごとの回数(12個) / weeks 記録のある週の数
+//   goalStreak 週の目標に届いた週が、その年にいちばん長く続いた数(目標なしは 0)
+//   prCount 自己ベスト(推定1RM)を更新した種目の数。初めてやった日は「更新」に数えない(前の記録が無い)
+//   beaten 前回の同じ番手のセットを超えたセットの数(セット行の緑と同じ setDelta の規則)
+//   improved いちばん重量が伸びた種目 { name, from, to, diff, ex }。その年の最初の記録のトップセット → その年の最高。
+//            from・to・diff は表示単位の数字。伸びた種目が無ければ null
+function yearReview(workouts, year, goal, now, deps) {
+  const list = workoutsByYear(workouts, now).get(year) || [];
+  if (list.length < YEAR_REVIEW_MIN) return null;
+  const { volumeOf, best1RMOf } = deps;
+  const conv = deps.conv || INSIGHT_ID_CONV;
+  // 追記順で入っているので、日付順に並べ直してから前回と比べる。前の年の記録も「前回」「それまでの自己ベスト」に使う
+  const sorted = (workouts || []).filter(w => isFinite(new Date(w && w.date).getTime()))
+    .sort((a, b) => new Date(a.date) - new Date(b.date));
+  const inYear = new Set(list);
+  const months = Array(12).fill(0), weeks = new Set();
+  const best = new Map(), lastSets = new Map(), first = new Map(), top = new Map();
+  const prs = new Set();
+  let volume = 0, beaten = 0;
+  for (const w of sorted) {
+    const exs = w.exercises || [];
+    if (inYear.has(w)) {
+      const d = new Date(w.date);
+      months[d.getMonth()]++;
+      weeks.add(insightWeekKey(insightWeekStart(d)));
+      // compareWithPrevious の今日の側は表示単位の数字で受ける
+      const cur = exs.map(ex => ({ ...ex, sets: (ex.sets || []).map(s => ({ ...s, weight: conv.toDisplay(s.weight) })) }));
+      beaten += compareWithPrevious(cur, name => lastSets.get(name), conv).up;
+    }
+    for (const ex of exs) {
+      const rm = best1RMOf(ex) || 0, past = best.get(ex.name) || 0;
+      if (inYear.has(w)) {
+        volume += volumeOf(ex) || 0;
+        if (past > 0 && rm > past + 0.01) prs.add(ex.name);
+        const t = topSetOf(ex);
+        if (t) {
+          const v = conv.toDisplay(t.weight);
+          if (!first.has(ex.name)) first.set(ex.name, v);
+          if (!top.has(ex.name) || v > top.get(ex.name).v) top.set(ex.name, { v, ex });
+        }
+      }
+      if (rm > past) best.set(ex.name, rm);
+    }
+    for (const ex of exs) lastSets.set(ex.name, (ex.sets || []).filter(s => !s.warmup));
+  }
+  let improved = null;
+  for (const [name, { v, ex }] of top) {
+    const from = first.get(name), diff = Math.round((v - from) * 10) / 10;
+    if (diff > 0 && (!improved || diff > improved.diff)) improved = { name, from, to: v, diff, ex };
+  }
+  return { year, count: list.length, volume, months, weeks: weeks.size, goalStreak: longestGoalStreak(workouts, goal, year, now),
+    prCount: prs.size, beaten, improved };
+}
+
+// その年にかかる週のうち、目標に届いた週がいちばん長く続いた数。年をまたぐ週は、両方の年の記録を合わせて数える
+// (12/29 と 1/2 に分かれた週を「届いていない」にしない)
+function longestGoalStreak(workouts, goal, year, now) {
+  const g = normalizeWeeklyGoal(goal);
+  if (g == null) return 0;
+  const counts = weekCounts(workouts);
+  const end = Math.min(new Date(year, 11, 31).getTime(), now);
+  let run = 0, max = 0;
+  for (const d = insightWeekStart(new Date(year, 0, 1)); d.getTime() <= end; d.setDate(d.getDate() + 7)) {
+    run = (counts.get(insightWeekKey(d)) || 0) >= g ? run + 1 : 0;
+    if (run > max) max = run;
+  }
+  return max;
+}
+
+// ── 久しぶりに開いたとき(「前回は3週間前」)──
+// 最後の記録から RETURN_GAP_DAYS 日以上(暦日)空いていたら、その日の種目ごとのトップセットを返す。空いていなければ null。
+// 数字を見せるだけで、今日やる重さは勧めない。記録の並びは追記順なので、日付が一番新しいものを探す
+const RETURN_GAP_DAYS = 14;
+
+function lastWorkoutGap(workouts, now) {
+  let last = null, lastT = -Infinity;
+  for (const w of workouts || []) {
+    const t = new Date(w && w.date).getTime();
+    if (isFinite(t) && t > lastT) { last = w; lastT = t; }
+  }
+  if (!last) return null;
+  const day = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const days = Math.round((day(now) - day(lastT)) / 86400000); // 夏時間の1時間は丸めで吸収する
+  if (days < RETURN_GAP_DAYS) return null;
+  const exercises = (last.exercises || []).map(ex => ({ ex, top: topSetOf(ex) })).filter(x => x.top);
+  return exercises.length ? { date: last.date, days, weeks: Math.floor(days / 7), session: last.session || null, exercises } : null;
+}
+
 globalThis.exerciseInsight = exerciseInsight;
 globalThis.topSetOf = topSetOf;
 globalThis.workoutScore = workoutScore;
@@ -296,3 +426,8 @@ globalThis.compareWithPrevious = compareWithPrevious;
 globalThis.normalizeWeeklyGoal = normalizeWeeklyGoal;
 globalThis.weekProgress = weekProgress;
 globalThis.suggestWeeklyGoal = suggestWeeklyGoal;
+globalThis.yearReviewYears = yearReviewYears;
+globalThis.yearReviewDefaultYear = yearReviewDefaultYear;
+globalThis.yearReviewNoticeYear = yearReviewNoticeYear;
+globalThis.yearReview = yearReview;
+globalThis.lastWorkoutGap = lastWorkoutGap;
