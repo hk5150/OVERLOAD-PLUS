@@ -1,6 +1,11 @@
-What to check in 1.4.10 (56), all on the "What's today?" screen you see when the app opens:
-1. Your other days should be listed below today's card, smaller and dimmer. Tapping one should make it today.
-2. The body map on today's card should show only today's muscles in red.
-3. The backup reminder should be one small line at the bottom of the screen. Export should open the backup section in Settings.
-4. Muscles already in the day's name should not be repeated on the line below it ("Shoulders" is followed by "+ Arms, Legs, Glutes").
-5. Start and "Edit your split" should work as before.
+What to check in 1.4.10 (57):
+New: unsaved workout reminder
+1. Log at least one set with weight, reps and RIR, then close the app without saving. After about 30 minutes you should get a "Finished your workout?" notification.
+2. Tapping it should open the Log tab at the "Save workout" button.
+3. You should not get it after saving, or if you haven't entered RIR for any set.
+4. Turning off "Unsaved workout reminder" in Settings should stop it.
+5. It should not arrive while you keep logging sets on Apple Watch only.
+Since (56), on the "What's today?" screen you see when the app opens:
+6. Your other days should be listed below today's card, smaller and dimmer. Tapping one should make it today.
+7. The body map on today's card should show only today's muscles in red.
+8. The backup reminder should be one small line at the bottom of the screen.
