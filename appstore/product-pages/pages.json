@@ -1,0 +1,39 @@
+{
+  "shots": "~/Desktop/KURABELL-appstore-screenshots/v9",
+  "deepLink": "kurabell://open",
+  "pages": [
+    {
+      "key": "dumbbell",
+      "name": "ダンベル(片手の重量で記録)",
+      "locales": {
+        "ja": {
+          "promotionalText": "ダンベルは片手の重量をそのまま入力。ボリュームと推定1RMは両手分に直して計算します。前回の重量・回数・余力がセットの横に並ぶので、今日は同じ重さで回数を伸ばすか、次の重さに上げるかをその場で決められます。最初の10回は全機能無料、あとは一度の購入でずっと使えます。",
+          "screenshots": ["04-todays-menu.png", "01-last-session.png", "05-progress-charts.png", "06-rest-timer.png", "07-history-calendar.png"],
+          "keywords": []
+        }
+      }
+    },
+    {
+      "key": "apple-watch",
+      "name": "Apple Watch で記録",
+      "locales": {
+        "ja": {
+          "promotionalText": "iPhone で記録を始めると、Apple Watch にも今日のメニューが出ます。重量・回数・余力は手首で入力でき、休憩の終わりは振動で届きます。スマホをベンチの脇に置いたまま、前回の数字を見て次のセットへ。最初の10回は全機能無料、あとは一度の購入でずっと使えます。",
+          "screenshots": ["03-apple-watch.png", "06-rest-timer.png", "01-last-session.png", "04-todays-menu.png", "05-progress-charts.png"],
+          "keywords": ["watch"]
+        }
+      }
+    },
+    {
+      "key": "no-subscription",
+      "name": "サブスクなし・買い切り",
+      "locales": {
+        "ja": {
+          "promotionalText": "月額も年額もありません。最初の10回は全機能無料、気に入ったら一度の購入でずっと使えます。広告なし・アカウント登録なしで、データも集めません。記録は iPhone の中に保存し、JSON と CSV で書き出せるので、やめるときも機種変更のときも手元に残ります。",
+          "screenshots": ["01-last-session.png", "04-todays-menu.png", "05-progress-charts.png", "07-history-calendar.png", "03-apple-watch.png"],
+          "keywords": ["買い切り"]
+        }
+      }
+    }
+  ]
+}

@@ -968,11 +968,12 @@ class ErrorBoundary extends React.Component {
   }
 }
 
+// 「今日」の画面の案内を ✕ で閉じた印(Preferences 止まり。SQLite にもバックアップにも入れない)
+const HOME_CLOSED_KEY = "home-notices-closed";
+
 // 新規インストール時、および全データ削除後の既定値(clearAllで再利用し、削除直後に古いprofileが復活しないようにする)
 // defaultProfile() と同じフィールドを持たせる。ここに書き忘れると、初回起動と
 // 「全データ削除」直後だけ値がundefinedになり、設定タブの選択状態が消える。
-// 「今日」の画面の案内を ✕ で閉じた印(Preferences 止まり。SQLite にもバックアップにも入れない)
-const HOME_CLOSED_KEY = "home-notices-closed";
 const DEFAULT_PROFILE = { bodyweight: 70, soundOn: true, defTargetReps: 10, defIncrement: 2.5, lang: null, unit: null, aiService: DEFAULT_AI_SERVICE, healthOn: false, healthBwAt: 0, restNotifyMinutes: [1, 2, 3], restLiveActivity: false, restAutoExpand: true, workoutReminder: { on: false, days: [1, 3, 5], time: "19:00" }, saveReminder: true, weeklyGoal: null, weeklyGoalAsked: false };
 
 // ================= アプリ本体 =================
@@ -2372,7 +2373,7 @@ function App() {
   // 数字は src/domain/insight.js の yearReview。開いたときだけ計算する(入口の有無は年ごとの回数だけで決まる)
   const reviewYears = useMemo(() => yearReviewYears(workouts, Date.now()), [workouts]);
   const [yearOpen, setYearOpen] = useState(null);       // 開いている年
-  const [yearPreview, setYearPreview] = useState(null); // { key, url } か { key, failed: true }
+  const [yearPreview, setYearPreview] = useState(null); // { url } か { failed: true }
   const yearData = useMemo(() => yearOpen == null ? null : yearReview(workouts, yearOpen, profile.weeklyGoal, Date.now(), {
     volumeOf: exVolume, conv: UNIT_CONV,
     best1RMOf: (ex) => workingSets(ex).reduce((m, s) => (s.assisted || !s.reps || s.reps < 1) ? m : Math.max(m, est1RM(setEff(ex, s), s.reps, repsUncapped(ex))), 0),
@@ -2468,7 +2469,7 @@ function App() {
       const x = P + (i % 2) * colW, y = gridTop + PAD + Math.floor(i / 2) * ROW;
       g.textAlign = "left"; g.fillStyle = C.muted;
       fit(lab, 30, colW - 24, 600, LAB); g.fillText(lab, x, y + (story ? 56 : 44));
-      g.fillStyle = C.text; g.font = `800 84px ${BAR}`; g.fillText(String(n), x - 2, y + (story ? 132 : 116));
+      g.fillStyle = C.text; g.font = `800 78px ${BAR}`; g.fillText(String(n), x - 2, y + (story ? 132 : 116));
       const nw = g.measureText(String(n)).width;
       g.fillStyle = C.muted; g.font = `700 32px ${LAB}`; g.fillText(unitTxt, x + nw + 8, y + (story ? 132 : 116));
     });
@@ -2478,13 +2479,15 @@ function App() {
       g.fillStyle = C.border; g.fillRect(P, y, W - P * 2, 2);
       label(t("year.improved"), P, y + (story ? 64 : 54));
       const by = y + (story ? 150 : 128);
-      const plus = `+${im.diff}${uLabel()}`;
-      g.textAlign = "right"; g.fillStyle = C.green; g.font = `800 84px ${BAR}`; g.fillText(plus, W - P, by);
-      const pw = g.measureText(plus).width;
-      // 自重種目の重さは加重分なので、0 は「BW」、それ以外は「BW+10」(1回分の画像と同じ書き方)
+      // 単位は数字より小さく離して置く(詰めると「44lb」が「441b」に見える)
+      g.textAlign = "right"; g.fillStyle = C.green; g.font = `800 46px ${BAR}`; g.fillText(uLabel(), W - P, by);
+      const uW = g.measureText(uLabel()).width + 8;
+      g.font = `800 78px ${BAR}`; g.fillText(`+${im.diff}`, W - P - uW, by);
+      const pw = uW + g.measureText(`+${im.diff}`).width;
+      // 自重種目の重さは加重分なので、0 は「BW」、それ以外は「BW+10」
       const bwEx = (im.ex.bwFactor || 0) > 0;
       const wt = (w) => bwEx ? (w > 0 ? `BW+${w}` : "BW") : String(w);
-      const range = `${wt(im.from)} → ${wt(im.to)}${uLabel()}`;
+      const range = `${wt(im.from)} → ${wt(im.to)} ${uLabel()}`;
       g.fillStyle = C.muted; g.font = `600 34px ${BAR}`; g.fillText(range, W - P, y + (story ? 64 : 54));
       g.textAlign = "left"; g.fillStyle = C.text; g.font = ja ? `700 44px ${FONT_UI}` : `700 54px ${BAR}`;
       let name = exName(im.name);
@@ -4294,7 +4297,7 @@ function App() {
   );
 
   // 「前回は Legs、12/14 (月)」。どの Day の記録かを先に言う(すぐ上の今日の Day の前回と読み違えないように)
-  const gapTitle = (gap) => gap.session ? t("gap.titleDay", { day: gap.session, date: fmtDate(gap.date) }) : t("gap.title", { date: fmtDate(gap.date) });
+  const gapTitle = (gap) => gap.session ? t("gap.titleDay", { day: dayName(gap.session), date: fmtDate(gap.date) }) : t("gap.title", { date: fmtDate(gap.date) });
   // 「70kg×9」と「RIR1」。自重種目は加重分なので「BW+10kg」、加重なしは「BW」
   const gapSetText = (ex, s) => {
     const w = wU(num(s.weight)), bw = (ex.bwFactor || 0) > 0;
@@ -4382,7 +4385,7 @@ function App() {
 
   // 保存し忘れのお知らせをタップしたら、記録タブの「ワークアウトを保存」まで送る
   const onSaveTapRef = useRef(null);
-  onSaveTapRef.current = () => { if (todayRef.current.length > 0) goToAnchor("log", "log-save"); };
+  onSaveTapRef.current = () => { if (todayRef.current.length > 0) { setYearOpen(null); goToAnchor("log", "log-save"); } }; // 全画面の年間のまとめが開いていると保存ボタンを覆う
   useEffect(() => {
     if (!loaded) return;
     const sub = onSaveReminderTap(() => onSaveTapRef.current());
@@ -4531,10 +4534,10 @@ function App() {
               {/* ほかの年も3回以上の記録があれば選べる */}
               <div style={{ flex: 1, minWidth: 0, display: "flex", gap: 6, overflowX: "auto" }}>
                 {reviewYears.length > 1
-                  ? reviewYears.map(y => <button key={y} aria-pressed={y === yearOpen} onClick={() => openYearReview(y)} style={{ ...chip(y === yearOpen), flexShrink: 0, minHeight: 40 }}>{t("year.chip", { y })}</button>)
+                  ? reviewYears.map(y => <button key={y} disabled={imageBusy} aria-pressed={y === yearOpen} onClick={() => openYearReview(y)} style={{ ...chip(y === yearOpen), flexShrink: 0, minHeight: 40 }}>{t("year.chip", { y })}</button>)
                   : <h2 style={{ fontSize: 18, fontWeight: 900, margin: 0 }}>{t("year.title", { y: yearOpen })}</h2>}
               </div>
-              <button onClick={() => setYearOpen(null)} aria-label={t("common.close")}
+              <button onClick={() => setYearOpen(null)} disabled={imageBusy} aria-label={t("common.close")}
                 style={{ ...btn(C.surface2, C.text), width: 44, height: 44, padding: 0, fontSize: 15, flexShrink: 0 }}>✕</button>
             </div>
             <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -6602,7 +6605,7 @@ function App() {
                             セル幅は375px端末で約41pxしかなく、長いカスタム名は入らないので省略する。 */}
                         {trained && (session ? (
                           <span style={{
-                            fontSize: 9, lineHeight: 1.1, maxWidth: "100%",
+                            fontSize: 9, lineHeight: 1.4, maxWidth: "100%", // 1.1 だと「Legs」の g の下が切れる
                             overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
                             // 赤字は薄い赤背景の上でコントラストが3.3:1しかなく9pxでは読めない。
                             // トレーニング日であることはセルの背景色が示しているので、文字は本文色にする。

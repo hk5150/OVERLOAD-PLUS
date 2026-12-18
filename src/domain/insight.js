@@ -367,7 +367,8 @@ function yearReview(workouts, year, goal, now, deps) {
         const t = topSetOf(ex);
         if (t) {
           const v = conv.toDisplay(t.weight);
-          if (!first.has(ex.name)) first.set(ex.name, v);
+          // 自重でない種目の 0 は重さの入れ忘れなので、起点にしない(「0 → 60kg」が一番の伸びになってしまう)
+          if (!first.has(ex.name) && (v > 0 || (ex.bwFactor || 0) > 0)) first.set(ex.name, v);
           if (!top.has(ex.name) || v > top.get(ex.name).v) top.set(ex.name, { v, ex });
         }
       }

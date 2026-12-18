@@ -50,7 +50,7 @@ Tap "Ask AI Coach" and your log is copied to the clipboard along with a request,
 ・New phone or reinstall? Use "Restore Purchases"
 
 ■ Built to stay out of your way
-・Skipping a month? It's not a subscription, so nothing charges you
+・Skipping a month? There's no subscription, so you pay nothing
 ・Just installed? No account, no email. Open it and log
 ・Between sets? No ads, ever
 ・Your data? We don't collect it. Records stay on your device, no tracking

@@ -454,11 +454,10 @@ const STRINGS = {
   "split.exerciseList": { ja: "種目: {list}",          en: "Exercises: {list}" },
   "split.startDay":    { ja: "このDayで記録を始める →", en: "Start logging this day →" },
   "split.backToToday": { ja: "‹ 今日に戻る",            en: "‹ Back to today" },
-  // 起動直後の「今日」の画面(2026-11-29)
   // 久しぶりに開いたとき(14日以上)。数字を勧めない・空いたことを責めない
   "gap.title":         { ja: "前回は{date}",             en: "Last workout: {date}" },
   "gap.titleDay":      { ja: "前回は{day}、{date}",      en: "Last workout: {day}, {date}" },
-  "gap.sub":           { ja: "{n}日前の記録（種目ごとの一番重いセット）", en: "{n} days ago (top set per exercise)" },
+  "gap.sub":           { ja: "{n}日前の記録（種目ごとの一番重いセット）", en: "{n}d ago (top set per exercise)" },
   // 年間のまとめ
   "year.title":        { ja: "{y}年のまとめ",           en: "{y} in review" },
   "year.chip":         { ja: "{y}年",                   en: "{y}" },
@@ -468,11 +467,12 @@ const STRINGS = {
   "year.count":        { ja: "トレーニング",             en: "WORKOUTS" },
   "year.volume":       { ja: "総ボリューム",             en: "TOTAL VOLUME" },
   "year.weeks":        { ja: "トレーニングした週",       en: "WEEKS TRAINED" },
-  "year.goalStreak":   { ja: "週{goal}回が続いた最長",   en: "LONGEST {goal}-A-WEEK STREAK" },
+  "year.goalStreak":   { ja: "週{goal}回を続けた最長",   en: "LONGEST {goal}-A-WEEK STREAK" },
   "year.prs":          { ja: "自己ベストを更新した種目", en: "LIFTS WITH A NEW BEST" },
   "year.beaten":       { ja: "前回を超えたセット",       en: "SETS THAT BEAT LAST TIME" },
-  "year.improved":     { ja: "いちばん重量が伸びた種目", en: "BIGGEST WEIGHT GAIN" },
+  "year.improved":     { ja: "いちばん重量が伸びた種目", en: "MOST WEIGHT ADDED" },
   "year.unitWeek":     { ja: "週",                       en: "WEEKS" },
+  // 起動直後の「今日」の画面(2026-11-29)
   "home.title":        { ja: "今日は何の日？",          en: "What's today?" },
   "home.plusParts":    { ja: "＋{list}", en: "+ {list}" },
   "home.dayOf":        { ja: "Day {n}/{total}",        en: "Day {n} of {total}" },

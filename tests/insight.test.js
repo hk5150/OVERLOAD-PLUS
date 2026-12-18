@@ -1366,6 +1366,13 @@ describe("yearReview の improved(その年の最初の記録から、その年�
     const ws = [62.3, 62.4, 62.4].map((w, i) => logAt(at(2026, 2 + i, 1), { [BENCH]: oneSet(w) }));
     expect(review2026(ws).improved).toMatchObject({ from: 62.3, to: 62.4, diff: 0.1 });
   });
+
+  it("重さ0の記録は入れ忘れなので起点にしない。自重種目の0(加重なし)は起点にする", () => {
+    const ws = [0, 60, 62.5].map((w, i) => logAt(at(2026, 2 + i, 1), { [BENCH]: oneSet(w) }));
+    expect(review2026(ws).improved).toMatchObject({ from: 60, to: 62.5, diff: 2.5 });
+    const bw = ws.map(w => ({ ...w, exercises: w.exercises.map(ex => ({ ...ex, bwFactor: 1 })) }));
+    expect(review2026(bw).improved).toMatchObject({ from: 0, to: 62.5, diff: 62.5 });
+  });
 });
 
 describe("yearReview の lb 表示(保存は kg、比べるのは画面の数字)", () => {
@@ -1431,7 +1438,7 @@ describe("yearReview の goalStreak(目標に届いた週が、その年にい�
   });
 });
 
-// ---- lastWorkoutGap(久しぶりに開いたときの「前回は3週間前」) ----
+// ---- lastWorkoutGap(久しぶりに開いたときの「前回は Legs、12/14」) ----
 // なぜテストが要るか: 14日以上空けないと画面に出ないので、手元で踏みにくい。時刻の差で数えると「夜にやって、
 // 14日後の朝に開いた」人に出ず、追記順の最後を見ると、後から足した過去日の記録が「前回」になる。
 // 対象外: 「3週間前」の文言と、✕ で閉じた印(#appsrc 側)。

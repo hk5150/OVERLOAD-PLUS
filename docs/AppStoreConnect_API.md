@@ -23,6 +23,7 @@
 | 審査を取り下げる(**確認を取ってから**。版は DEVELOPER_REJECTED に戻り、ビルドを付け替えて出し直せる) | `node scripts/asc/metadata.mjs cancel 1.4.1 --apply --yes-cancel` |
 | TestFlight の処理を待って「テスト内容」を入れる | `node scripts/asc/testflight.mjs 17 --wait --apply`(`ios:upload` の最後で自動) |
 | スクリーンショットを丸ごと入れ替える | `node scripts/asc/screenshots.mjs 1.4 --dir ~/Desktop/KURABELL-appstore-screenshots/v5 --exclude 08 --apply` |
+| カスタムプロダクトページの下書きを作る(審査には出さない。**`--apply` はまだ一度も通していない**) | `node scripts/asc/product-pages.mjs --apply`(文面は `appstore/product-pages/pages.json`、考え方は `docs/次の施策_2026-12.md`) |
 | 毎朝 Gmail に送る詳しい報告の本文(国・端末・アップデート・KURABELL の表示/閲覧/CVR/流入元) | `node scripts/asc/daily-detail.mjs --days 14` |
 | アプリごとの日次ダウンロード(KURABELL・HEART HIIT、読むだけ) | `node scripts/asc/downloads.mjs --days 7`(`--json` もある) |
 | カスタマーレビューを読む / 返信(**確認を取ってから**) | `node scripts/asc/reviews.mjs` / `reviews.mjs reply <id> --text "…" --apply` |
