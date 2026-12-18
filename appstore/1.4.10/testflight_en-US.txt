@@ -1,11 +1,16 @@
-What to check in 1.4.10 (57):
-New: unsaved workout reminder
-1. Log at least one set with weight, reps and RIR, then close the app without saving. After about 30 minutes you should get a "Finished your workout?" notification.
-2. Tapping it should open the Log tab at the "Save workout" button.
-3. You should not get it after saving, or if you haven't entered RIR for any set.
-4. Turning off "Unsaved workout reminder" in Settings should stop it.
-5. It should not arrive while you keep logging sets on Apple Watch only.
+What to check in 1.4.10 (58):
+New: your year in review, and your last workout after a break
+1. In the History tab, below your personal bests, "2026 in review" should open an image of your year (only for years with 3 or more workouts). Do the numbers look right?
+2. "Post image" and "Story image" should let you share or save it.
+3. From Dec 20 to Jan 15, "See your 2026 in review" should appear at the top of the "What's today?" screen. After you close it with ✕, it should stay gone.
+4. If your last workout was 14 or more days ago, the "What's today?" screen should show that workout (day, date and top set per exercise).
+Since (57): unsaved workout reminder
+5. Log at least one set with weight, reps and RIR, then close the app without saving. After about 30 minutes you should get a "Finished your workout?" notification.
+6. Tapping it should open the Log tab at the "Save workout" button.
+7. You should not get it after saving, or if you haven't entered RIR for any set.
+8. Turning off "Unsaved workout reminder" in Settings should stop it.
+9. It should not arrive while you keep logging sets on Apple Watch only.
 Since (56), on the "What's today?" screen you see when the app opens:
-6. Your other days should be listed below today's card, smaller and dimmer. Tapping one should make it today.
-7. The body map on today's card should show only today's muscles in red.
-8. The backup reminder should be one small line at the bottom of the screen.
+10. Your other days should be listed below today's card, smaller and dimmer. Tapping one should make it today.
+11. The body map on today's card should show only today's muscles in red.
+12. The backup reminder should be one small line at the bottom of the screen.
