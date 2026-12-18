@@ -105,13 +105,27 @@ final class WatchSessionManager: NSObject {
         }
         let notify = isNew ? _onOpsReceived : nil // lock の内側なので getter(lock を取る)は使わない
         lock.unlock()
+        // Watch で入力が続いているのに「保存し忘れ」の通知が出ないよう、JS が止まっていても先へ延ばす。
+        // セットの入力だけを数える。ワークアウトの知らせ(無操作30分で自動終了した discarded など)まで数えると、
+        // 放置しているのに通知がさらに30分遅れる(reviewer 指摘)
+        if isNew && Self.isSetOp(json) { SaveReminder.postpone() }
         notify?()
     }
 
+    private static func object(of json: String) -> [String: Any]? {
+        guard let data = json.data(using: .utf8) else { return nil }
+        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    }
+
     private static func opId(of json: String) -> String? {
-        guard let data = json.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        return obj["opId"] as? String
+        object(of: json)?["opId"] as? String
+    }
+
+    // セットの入力か(行の追加 "add"・値の確定 "set"。src/domain/watch.js の applyWatchOps と同じ見分け方で、kind 無しは set)
+    private static func isSetOp(_ json: String) -> Bool {
+        guard let obj = object(of: json) else { return false }
+        guard let kind = obj["kind"] as? String else { return true }
+        return kind == "add" || kind == "set"
     }
 }
 

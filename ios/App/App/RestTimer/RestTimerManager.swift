@@ -78,3 +78,21 @@ final class RestTimerManager {
         }
     }
 }
+
+// 保存し忘れのお知らせ(JS 側は src/domain/restNotifications.js の scheduleSaveReminder。予約・取り消しは JS が行う)。
+// Watch から入力が届いたとき、iPhone のアプリが裏にいると JS は止まっていて置き直せないので、ここで延ばす。
+// 予約が無ければ何もしない(保存済み・設定でオフ・まだ保存できるセットが無い)。
+enum SaveReminder {
+    static let id = "5200" // SAVE_REMINDER_ID と同じ値
+
+    static func postpone() {
+        let center = UNUserNotificationCenter.current()
+        center.getPendingNotificationRequests { requests in
+            guard let request = requests.first(where: { $0.identifier == id }),
+                  let extra = request.content.userInfo["cap_extra"] as? [AnyHashable: Any],
+                  let idleMs = (extra["idleMs"] as? NSNumber)?.doubleValue, idleMs > 0 else { return }
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: idleMs / 1000, repeats: false)
+            center.add(UNNotificationRequest(identifier: id, content: request.content, trigger: trigger))
+        }
+    }
+}

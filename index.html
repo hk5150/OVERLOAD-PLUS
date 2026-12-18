@@ -211,7 +211,7 @@
     { key:'insight',    urls:['src/domain/insight.js'],
       globals:['exerciseInsight','topSetOf','workoutScore','setDelta','compareWithPrevious','normalizeWeeklyGoal','weekProgress','suggestWeeklyGoal'] },
     { key:'restNotifications', urls:['src/domain/restNotifications.js'],
-      globals:['REST_NOTIFY_MINUTES','REST_NOTIFY_CHOICES','restNotifyId','normalizeRestNotifyMinutes','buildRestNotifications','restNotificationsAvailable','ensureRestNotificationPermission','checkRestNotificationPermission','scheduleRestNotifications','cancelRestNotifications','clearDeliveredRestNotifications','toNativeRestNotifications','REST_ACTIVITY_STALE_MINUTES','buildRestActivityState','syncRestActivity','WORKOUT_REMINDER_IDS','normalizeWorkoutReminder','suggestWorkoutReminder','buildWorkoutReminders','cancelWorkoutReminders','scheduleWorkoutReminders'] },
+      globals:['REST_NOTIFY_MINUTES','REST_NOTIFY_CHOICES','restNotifyId','normalizeRestNotifyMinutes','buildRestNotifications','restNotificationsAvailable','ensureRestNotificationPermission','checkRestNotificationPermission','scheduleRestNotifications','cancelRestNotifications','clearDeliveredRestNotifications','toNativeRestNotifications','REST_ACTIVITY_STALE_MINUTES','buildRestActivityState','syncRestActivity','WORKOUT_REMINDER_IDS','normalizeWorkoutReminder','suggestWorkoutReminder','buildWorkoutReminders','cancelWorkoutReminders','scheduleWorkoutReminders','SAVE_REMINDER_IDLE_MS','hasSavableSets','scheduleSaveReminder','cancelSaveReminder','clearDeliveredSaveReminder','onSaveReminderTap'] },
     { key:'iap',        urls:['src/domain/iap.js'],
       globals:['TRIAL_WORKOUT_LIMIT','IAP_PRODUCT_ID','iapAvailable','isTrialLimitReached','trialProgress','refreshPurchaseState','readCachedPurchaseFlag','fetchUnlockProduct','purchaseUnlock','restorePurchase','onEntitlementsChanged'] },
     { key:'health',     urls:['src/domain/health.js'],
@@ -445,6 +445,8 @@ const defaultProfile = (p) => ({
   restAutoExpand: p?.restAutoExpand !== false,
   // トレーニング日のお知らせ(UI レビュー A3)。{ on, days: 0=日〜6=土, time: "HH:MM" }。既定はオフ
   workoutReminder: normalizeWorkoutReminder(p?.workoutReminder),
+  // 保存し忘れのお知らせ(2026-12-18)。既定はオン(前の版から更新した人も)
+  saveReminder: p?.saveReminder !== false,
   // 週の目標(1.4.8)。1〜7 の整数か null(出さない)。バックアップから入る値もここで正す(src/domain/insight.js の normalizeWeeklyGoal)。
   // weeklyGoalAsked は「週の目標を決めましょう」を1回出したか(決めても ✕ で閉じても true。2度と出さない)
   weeklyGoal: normalizeWeeklyGoal(p?.weeklyGoal),
@@ -969,7 +971,7 @@ class ErrorBoundary extends React.Component {
 // 新規インストール時、および全データ削除後の既定値(clearAllで再利用し、削除直後に古いprofileが復活しないようにする)
 // defaultProfile() と同じフィールドを持たせる。ここに書き忘れると、初回起動と
 // 「全データ削除」直後だけ値がundefinedになり、設定タブの選択状態が消える。
-const DEFAULT_PROFILE = { bodyweight: 70, soundOn: true, defTargetReps: 10, defIncrement: 2.5, lang: null, unit: null, aiService: DEFAULT_AI_SERVICE, healthOn: false, healthBwAt: 0, restNotifyMinutes: [1, 2, 3], restLiveActivity: false, restAutoExpand: true, workoutReminder: { on: false, days: [1, 3, 5], time: "19:00" }, weeklyGoal: null, weeklyGoalAsked: false };
+const DEFAULT_PROFILE = { bodyweight: 70, soundOn: true, defTargetReps: 10, defIncrement: 2.5, lang: null, unit: null, aiService: DEFAULT_AI_SERVICE, healthOn: false, healthBwAt: 0, restNotifyMinutes: [1, 2, 3], restLiveActivity: false, restAutoExpand: true, workoutReminder: { on: false, days: [1, 3, 5], time: "19:00" }, saveReminder: true, weeklyGoal: null, weeklyGoalAsked: false };
 
 // ================= アプリ本体 =================
 // 文言中の「|」の位置だけで折り返す(日本語は語の途中でも折り返されるため、意味の切れ目を指定する)。
@@ -1558,10 +1560,23 @@ function App() {
       }
       const ok = await ensureRestNotificationPermission();
       setRemindPermDenied(!ok);
+      setNotifyPerm(ok ? "granted" : "denied"); // 保存し忘れのお知らせのスイッチも同じ許可を見る
       if (!ok) return;
     }
     // 許可ダイアログを待つ間に profile が変わっていることがあるので、最新の値に重ねる(toggleHealth と同じ)
     persistRef.current({ profile: { ...profileRef.current, workoutReminder: next } });
+  };
+
+  // 保存し忘れのお知らせのスイッチ。通知の許可が無い間はオフに見せ、押したら許可を求める
+  const saveRemindShown = profile.saveReminder && notifyGranted;
+  const toggleSaveRemind = async () => {
+    const on = !saveRemindShown;
+    if (on) {
+      const ok = await ensureRestNotificationPermission();
+      setNotifyPerm(ok ? "granted" : "denied");
+      if (!ok) return;
+    }
+    persistRef.current({ profile: { ...profileRef.current, saveReminder: on } });
   };
 
   // 使える状態のAudioContextを返す(壊れていれば再生成)
@@ -1673,7 +1688,6 @@ function App() {
       await cancelRestNotifications();
       await clearDeliveredRestNotifications();
     });
-    checkRestNotificationPermission().then(setNotifyPerm);
   }, [loaded]);
 
   // Live Activity(ロック画面・Dynamic Islandの経過表示)をrestStartAtに合わせる。iOS 16.2+のみ、
@@ -1705,6 +1719,28 @@ function App() {
     if (!loaded) return;
     runNotify(() => syncRestActivity(watchLive || !profile.restLiveActivity ? null : restStartAt, Date.now(), t("rest.title")));
   }, [loaded, restStartAt, lang, watchLive, profile.restLiveActivity]);
+
+  // 通知の許可は、起動時と前面に戻ったときに見直す(iOS の設定で変えて戻ってきても、スイッチの表示と予約が合うように)
+  useEffect(() => {
+    if (loaded && pageVisible) checkRestNotificationPermission().then(setNotifyPerm);
+  }, [loaded, pageVisible]);
+
+  // ---- 保存し忘れのお知らせ(src/domain/restNotifications.js、docs/休憩タイマー通知.md) ----
+  // 記録(Watch からの合流を含む)・休憩の開始と終了・アプリの開閉を「操作」とみなし、そのたびに30分後へ置き直す。
+  // 保存・破棄で today が空になれば取り消す。試用の上限で保存を止めた記録(draftKeep)は、保存を促しても
+  // 購入画面しか出ないので、購入するまで知らせない。裏に回るときは JS が止まる前に、待たずに積む
+  const saveRemindOn = profile.saveReminder && (draftKeep == null || purchased) && hasSavableSets(today);
+  useEffect(() => {
+    if (!loaded || !restNotificationsAvailable()) return;
+    const run = () => runNotify(async () => {
+      if (pageVisible) await clearDeliveredSaveReminder();
+      if (saveRemindOn) await scheduleSaveReminder(Date.now(), { title: t("saveRemind.title"), body: t("saveRemind.body") });
+      else await cancelSaveReminder();
+    });
+    if (!pageVisible || !saveRemindOn) { run(); return; }
+    const timer = setTimeout(run, 800); // 入力が止まってから
+    return () => clearTimeout(timer);
+  }, [loaded, today, restStartAt, pageVisible, saveRemindOn, lang]);
 
   // ---- Apple Watchで入力されたセットを合流させる(src/domain/watch.js、docs/Watchアプリ.md) ----
   // 操作はネイティブのキューに溜まっている(iPhoneのアプリが裏で寝ている間も)。起動時・前面復帰時・
@@ -4177,8 +4213,9 @@ function App() {
   // 欄の見出しが画面の上に隠れていた(シミュレータで確認、2026-10-18)。目隠しの高さを実測して引く。
   // smooth にしないのは、動いている間に上の欄の高さが変わると行き過ぎるため。少し後にもう一度合わせる
   const notchRef = useRef(null);
-  const goToSettings = (anchorId) => {
-    setView("settings");
+  const goToSettings = (anchorId) => goToAnchor("settings", anchorId);
+  const goToAnchor = (nextView, anchorId) => {
+    setView(nextView);
     const align = () => {
       const el = document.getElementById(anchorId);
       if (!el) return;
@@ -4187,6 +4224,15 @@ function App() {
     };
     requestAnimationFrame(() => requestAnimationFrame(() => { align(); setTimeout(align, 300); }));
   };
+
+  // 保存し忘れのお知らせをタップしたら、記録タブの「ワークアウトを保存」まで送る
+  const onSaveTapRef = useRef(null);
+  onSaveTapRef.current = () => { if (todayRef.current.length > 0) goToAnchor("log", "log-save"); };
+  useEffect(() => {
+    if (!loaded) return;
+    const sub = onSaveReminderTap(() => onSaveTapRef.current());
+    return () => sub.remove();
+  }, [loaded]);
 
   // 「現在の種目へ」ボタンの飛び先。RIRが入って初めて実施済みなので、まだRIRを入れていない
   // セットを持つ最初の種目を「今やっている種目」とみなす(ウォームアップはRIR不要なので数えない)。
@@ -5645,7 +5691,7 @@ function App() {
           </div>
 
           {today.length > 0 && (
-            <button onClick={saveWorkout} disabled={saving} style={{ ...btn(C.yellow, C.bg), width: "100%", marginTop: 16, padding: 16, fontSize: 16 }}>
+            <button id="log-save" onClick={saveWorkout} disabled={saving} style={{ ...btn(C.yellow, C.bg), width: "100%", marginTop: 16, padding: 16, fontSize: 16 }}>
               {saving ? t("log.saving") : (split ? t("log.saveWorkoutNext") : t("log.saveWorkout"))}
             </button>
           )}
@@ -6987,6 +7033,21 @@ function App() {
                   </label>
                 </div>
               )}
+              {/* 保存し忘れのお知らせ。通知を許可していない間は届かないので、オフに見せる(押すと許可を求める) */}
+              <div style={{ borderTop: `1px solid ${C.border}`, marginTop: 14, paddingTop: 14 }}>
+                <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 14, gap: 12 }}>
+                  {t("settings.saveRemind")}
+                  <button onClick={toggleSaveRemind}
+                    role="switch" aria-checked={saveRemindShown} aria-label={t("settings.saveRemind")}
+                    style={{ width: 52, height: 30, borderRadius: 999, border: "none", cursor: "pointer", background: saveRemindShown ? C.green : C.grey, position: "relative", flexShrink: 0 }}>
+                    <span style={{ position: "absolute", top: 3, left: saveRemindShown ? 25 : 3, width: 24, height: 24, borderRadius: "50%", background: "#fff", transition: "left .15s" }} />
+                  </button>
+                </label>
+                <p style={{ color: C.muted, fontSize: 13, margin: "8px 0 0", lineHeight: 1.6 }}>{t("settings.saveRemindDesc", { n: SAVE_REMINDER_IDLE_MS / 60000 })}</p>
+                {profile.saveReminder && notifyPerm === "denied" && !(remindPermDenied && !reminder.on) && (
+                  <p style={{ color: C.yellow, fontSize: 13, margin: "8px 0 0", lineHeight: 1.6 }}>{t("settings.notifyDenied")}</p>
+                )}
+              </div>
             </div>
           )}
 

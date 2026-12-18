@@ -612,6 +612,11 @@ const STRINGS = {
   "settings.remindDesc": { ja: "選んだ曜日・時刻に、その日の Day と前回の数字を通知でお知らせします。その日にもう記録を保存していたら知らせません。", en: "On the days and time you pick, get a notification with that day's workout and your last numbers. Skipped if you've already saved a workout that day." },
   "settings.remindDays": { ja: "曜日",                  en: "Days" },
   "settings.remindTime": { ja: "時刻",                  en: "Time" },
+  // 保存し忘れのお知らせ(2026-12-18)。{n} は SAVE_REMINDER_IDLE_MS の分
+  "settings.saveRemind": { ja: "保存し忘れのお知らせ", en: "Unsaved workout reminder" },
+  "settings.saveRemindDesc": { ja: "記録を保存しないまま{n}分操作がないと、通知でお知らせします。", en: "Get a notification if you have an unsaved workout and {n} minutes pass with no activity." },
+  "saveRemind.title":  { ja: "トレーニングは終わりましたか？", en: "Finished your workout?" },
+  "saveRemind.body":   { ja: "記録がまだ保存されていません。タップして保存しましょう。", en: "It isn't saved yet. Tap to save it." },
   "remind.body":       { ja: "今日はトレーニングの日。前回の記録を超えにいきましょう。", en: "Training day. Go beat your last session." },
   "remind.bodyDay":    { ja: "今日は {day} の日。前回の自分を超えにいきましょう。", en: "Today: {day}. Go beat your last session." },
   "remind.bodyDayPrev": { ja: "今日は {day} の日。前回 {ex} {w}×{r}", en: "Today: {day}. Last time: {ex} {w}×{r}" },

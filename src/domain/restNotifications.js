@@ -188,17 +188,19 @@ async function syncRestActivity(restStartAt, now, title) {
 }
 
 // 配信済みの通知を通知センターから消す(アプリを前面に戻したときに残骸を残さない)。
-async function clearDeliveredRestNotifications() {
+async function clearDelivered(ids) {
   const plugin = capLocalNotifications();
   if (!plugin) return;
   try {
     const delivered = await plugin.getDeliveredNotifications();
     const list = (delivered && delivered.notifications) || [];
-    const mine = list.filter((n) => REST_NOTIFICATION_IDS.includes(Number(n.id)));
+    const mine = list.filter((n) => ids.includes(Number(n.id)));
     if (mine.length === 0) return;
     await plugin.removeDeliveredNotifications({ notifications: mine });
   } catch { /* ignore */ }
 }
+
+const clearDeliveredRestNotifications = () => clearDelivered(REST_NOTIFICATION_IDS);
 
 // ---- トレーニング日のお知らせ(UI レビュー A3、2026-10-18) ----
 // 選んだ曜日・時刻に「今日は Pull の日」と知らせる、端末内のローカル通知。アプリからは何も送らない。
@@ -295,6 +297,71 @@ async function scheduleWorkoutReminders(settings, now, lastWorkoutAt, texts) {
   } catch { /* 通知を出せなくても記録には関係しない */ }
 }
 
+// ---- 保存し忘れのお知らせ(2026-12-18) ----
+// トレーニングを終えたのに「ワークアウトを保存」を押さず放置する人が多い(下書きは24時間で消える)。
+// 保存できるセットがあるまま最後の操作から30分たったら知らせる。操作のたびに30分後へ置き直す。
+// 記録は自動では保存しない(押すのは利用者)。Time Sensitive にもしない(休憩の通知だけ。docs/休憩タイマー通知.md)。
+// IDは ios/App/App/RestTimer/RestTimerManager.swift の SaveReminder.id と同じ値(テストで縛ってある)
+const SAVE_REMINDER_ID = 5200;
+const SAVE_REMINDER_IDLE_MS = 30 * 60000;
+
+// 「ワークアウトを保存」で残るセットが1つでもあるか(index.html の saveWorkout と同じ条件:
+// ウォームアップ以外で、回数と余力が入っている)。無ければ知らせない(開いても保存できないため)
+function hasSavableSets(today) {
+  return (today || []).some((ex) => (ex.sets || []).some((s) =>
+    !s.warmup && Math.round(parseFloat(s.reps)) > 0 && s.rir !== "" && s.rir != null));
+}
+
+function buildSaveReminder(now, texts) {
+  return {
+    id: SAVE_REMINDER_ID,
+    title: texts.title,
+    body: texts.body,
+    schedule: { at: new Date(now + SAVE_REMINDER_IDLE_MS) },
+    sound: "default", // 省略すると無音(buildRestNotifications の注記と同じ)
+    // Watch で入力が続いている間、iPhone の JS は止まっていることがある。そのときネイティブ側が
+    // この長さで置き直す(SaveReminder.postpone)
+    extra: { idleMs: SAVE_REMINDER_IDLE_MS },
+  };
+}
+
+// 先に取り消さない。同じIDで積めば iOS が置き換えるので、取り消しと予約の間に JS が止まって
+// 通知が消えたままになるのを避けられる
+async function scheduleSaveReminder(now, texts) {
+  const plugin = capLocalNotifications();
+  if (!plugin) return;
+  try {
+    await plugin.schedule({ notifications: [buildSaveReminder(now, texts)] });
+  } catch { /* 通知を出せなくても記録の継続を妨げない */ }
+}
+
+async function cancelSaveReminder() {
+  const plugin = capLocalNotifications();
+  if (!plugin) return;
+  try {
+    await plugin.cancel({ notifications: [{ id: SAVE_REMINDER_ID }] });
+  } catch { /* ignore */ }
+}
+
+const clearDeliveredSaveReminder = () => clearDelivered([SAVE_REMINDER_ID]);
+
+// このお知らせがタップされたときに呼ばれる。アプリが終了していても、起動後に付けたリスナーへ届く
+// (プラグインが retainUntilConsumed で持っている)。裏にいる間に iOS が WebView の描画プロセスだけを止めた場合は、
+// 読み直す前の古いリスナーに流れて届かない(下書きの復元で記録タブは開く。保存ボタンまで送られないだけ)。戻り値の remove() で解除する
+function onSaveReminderTap(handler) {
+  const plugin = capLocalNotifications();
+  if (!plugin || typeof plugin.addListener !== "function") return { remove() {} };
+  let sub = null;
+  let removed = false;
+  Promise.resolve(plugin.addListener("localNotificationActionPerformed", (d) => {
+    if (d && d.actionId === "tap" && d.notification && Number(d.notification.id) === SAVE_REMINDER_ID) handler();
+  })).then((s) => {
+    sub = s;
+    if (removed && sub) sub.remove();
+  }).catch(() => {});
+  return { remove() { removed = true; if (sub) sub.remove(); } };
+}
+
 globalThis.REST_NOTIFY_MINUTES = REST_NOTIFY_MINUTES;
 globalThis.REST_NOTIFY_CHOICES = REST_NOTIFY_CHOICES;
 globalThis.restNotifyId = restNotifyId;
@@ -317,3 +384,10 @@ globalThis.suggestWorkoutReminder = suggestWorkoutReminder;
 globalThis.buildWorkoutReminders = buildWorkoutReminders;
 globalThis.cancelWorkoutReminders = cancelWorkoutReminders;
 globalThis.scheduleWorkoutReminders = scheduleWorkoutReminders;
+
+globalThis.SAVE_REMINDER_IDLE_MS = SAVE_REMINDER_IDLE_MS;
+globalThis.hasSavableSets = hasSavableSets;
+globalThis.scheduleSaveReminder = scheduleSaveReminder;
+globalThis.cancelSaveReminder = cancelSaveReminder;
+globalThis.clearDeliveredSaveReminder = clearDeliveredSaveReminder;
+globalThis.onSaveReminderTap = onSaveReminderTap;
