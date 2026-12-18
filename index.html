@@ -2622,11 +2622,13 @@ function App() {
     const notAdded = (e) => !inToday.has(e.n);
     const q = search.trim();
     if (q) return allExercises.filter(e => notAdded(e) && exMatches(e, q));
+    const rankRecent = (e) => { const r = recentNames.indexOf(e.n); return r >= 0 ? r : 1000; };
+    if (pickerMuscle === "other") return allExercises.filter(e => notAdded(e) && !groupOfMuscle(e.m)).sort((a, b) => rankRecent(a) - rankRecent(b));
     if (pickerMuscle) {
       // まとまり(胸・肩…)で絞り込む。並びはまとまりの中の部位順(見出しで区切るため)→ 最近使った種目 → DB定義順
       const g = MUSCLE_GROUPS.find(x => x.id === pickerMuscle);
       if (!g) return [];
-      const rankInMuscle = (e) => { const r = recentNames.indexOf(e.n); return g.muscles.indexOf(e.m) * 10000 + (r >= 0 ? r : 1000); };
+      const rankInMuscle = (e) => g.muscles.indexOf(e.m) * 10000 + rankRecent(e);
       return allExercises.filter(e => notAdded(e) && g.muscles.includes(e.m)).sort((a, b) => rankInMuscle(a) - rankInMuscle(b));
     }
     // 既定: 最近使った順 → 今日の部位 → 残り
@@ -2641,8 +2643,40 @@ function App() {
 
   // まとまりで絞った一覧を、細かい部位の見出しで区切るか(肩・背中など中が分かれるまとまりのときだけ)
   const pickerHeadings = !!pickerMuscle && !search.trim() && (MUSCLE_GROUPS.find(g => g.id === pickerMuscle) || { muscles: [] }).muscles.length > 1;
-  // 記録タブの部位チップに出すまとまり(種目が1つ以上あるものだけ)
-  const pickerGroups = useMemo(() => MUSCLE_GROUPS.filter(g => allExercises.some(e => g.muscles.includes(e.m))), [allExercises]);
+  // 記録タブの部位チップに出すまとまり(種目が1つ以上あるものだけ)。部位を選ばずに作ったカスタム種目と、
+  // 改名前の部位のまま残った種目はどのまとまりにも入らないので、あるときだけ「その他」を足す(無いとチップからは見つからない)
+  const pickerGroups = useMemo(() => [
+    ...MUSCLE_GROUPS.filter(g => allExercises.some(e => g.muscles.includes(e.m))),
+    ...(allExercises.some(e => !groupOfMuscle(e.m)) ? [{ id: "other", muscles: [] }] : []),
+  ], [allExercises]);
+
+  // 候補の一覧。記録タブの一番下と、カードの間の「ここに種目を追加」で同じものを出す(at は挿入する位置。下は undefined = insertAt に従う)。
+  // 別々に書いていたころ、途中挿入の側だけ「先頭60件で打ち切り・行5つ分ちょうどの枠」が残った。下まで送ってから「肩」に切り替えると
+  // 枠のスクロール位置がそのまま残り、iOS はスクロールバーを出さないので、肩が三角筋後部の5種目しか無いように見えた(北村さん、2026-12-19)。
+  // 枠の key は、絞り込みが変わったら先頭から見せるため(「変更」と履歴の「種目を追加」の枠も同じ)。
+  // 枠に入れるときは、件数を添えて、最後の行が途中で切れる高さにする(続きがあると分かるように)
+  const pickerFramed = !pickerMuscle || !!search.trim();
+  const pickerResults = (at) => (
+    <>
+      {(pickerFramed ? pickerList.length > 5 : pickerList.length > 0) && (
+        <div style={{ fontSize: 12, color: C.muted, margin: "0 0 6px" }}>{t(pickerFramed ? "picker.scrollCount" : "picker.count", { n: pickerList.length })}</div>
+      )}
+      <div key={`${pickerMuscle || ""}|${search.trim()}`} style={pickerFramed ? { maxHeight: 248, overflowY: "auto" } : undefined}>
+        {pickerList.map((e, k) => (
+          <React.Fragment key={e.n}>
+            {pickerHeadings && (k === 0 || pickerList[k - 1].m !== e.m) && (
+              <div style={{ fontSize: 12, fontWeight: 700, color: C.muted, margin: k === 0 ? "0 0 6px" : "12px 0 6px" }}>{muscleName(e.m)}</div>
+            )}
+            <button onClick={() => addExercise(e.n, undefined, at)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, width: "100%", textAlign: "left", background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 12px", marginBottom: 6, cursor: "pointer", color: C.text, fontSize: 13, fontFamily: "inherit" }}>
+              <span style={{ minWidth: 0 }}>{exName(e.n)}{recentNames.includes(e.n) && <span style={{ color: C.muted, fontSize: 11, marginLeft: 6 }}>{t("common.recent")}</span>}</span>
+              <span style={{ color: C.muted, fontSize: 12, flexShrink: 0 }}>{pickerHeadings ? eqName(e.eq) : <>{muscleName(e.m)}{t("common.sep")}{eqName(e.eq)}</>}</span>
+            </button>
+          </React.Fragment>
+        ))}
+        {pickerList.length === 0 && <div style={{ color: C.muted, fontSize: 13, textAlign: "center", padding: 12 }}>{t(search.trim() && !findExercise(search.trim()) ? "picker.noMatch" : "picker.allAdded")}</div>}
+      </div>
+    </>
+  );
 
   // 分割タブのDay編集の候補。検索語があれば部位に関係なく全種目から、
   // 無ければDayの部位で絞る(部位が未設定なら全種目)。どちらも最近使った順が先。
@@ -2987,6 +3021,18 @@ function App() {
       ? prevEx.sets.map(x => ({ weight: wStr(x.weight), reps: String(x.reps), rir: "", warmup: !!x.warmup, ...(x.assisted ? { assisted: true } : {}) }))
       : Array.from({ length: FIRST_TIME_SETS }, () => ({ weight: "0", reps: "0", rir: "", warmup: false }));
   };
+  // 途中に入れたカードが画面の上に外れたら、そこまで戻す。途中挿入のパネルは部位で絞ると長く伸び、選んだ瞬間に消えるので、
+  // 下の方の種目を選ぶとスクロール位置だけが残り、入れたカードが見えなくなる。見えているときは動かさない
+  const scrollToExRef = useRef(null);
+  useEffect(() => {
+    const id = scrollToExRef.current;
+    if (id == null) return;
+    scrollToExRef.current = null;
+    const el = document.getElementById(`ex-${id}`);
+    if (!el) return;
+    const delta = el.getBoundingClientRect().top - chromeHeights().top - 8;
+    if (delta < 0) window.scrollTo({ top: Math.max(0, window.scrollY + delta), behavior: "smooth" });
+  }, [today]);
   const addExercise = (name, meta, at = insertAt) => {
     const n = (name || "").trim(); if (!n) return;
     ensureStarted();
@@ -3012,6 +3058,7 @@ function App() {
       next.splice(at, 0, newEx);
       return next;
     });
+    if (at != null) scrollToExRef.current = newEx.id;
     const nextRecent = [n, ...recentNames.filter(x => x !== n)].slice(0, 40);
     // 分割の今日のDayに種目テンプレがあり、まだ含まれていなければ追加して次回に引き継ぐ
     let splitPatch = {};
@@ -5411,7 +5458,7 @@ function App() {
                       <button key={m} onClick={() => setSwapMuscle(m)} style={{ ...chip(swapMuscle === m), flexShrink: 0 }}>{muscleName(m)}</button>
                     ))}
                   </div>
-                  <div style={{ maxHeight: 180, overflowY: "auto" }}>
+                  <div key={`${swapMuscle}|${swapSearch.trim()}`} style={{ maxHeight: 194, overflowY: "auto" }}>
                     {allExercises
                       .filter(e => {
                         const q = swapSearch.trim();
@@ -5423,7 +5470,6 @@ function App() {
                         if (swapMuscle) return e.m === swapMuscle;
                         return true; // 既定はすべての部位から選べる
                       })
-                      .slice(0, 60)
                       .map(e => (
                         <button key={e.n} onClick={() => swapExercise(ex.id, e.n)}
                           style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, width: "100%", textAlign: "left", background: "transparent", border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 10px", marginBottom: 5, cursor: "pointer", color: C.text, fontSize: 13, fontFamily: "inherit" }}>
@@ -5779,15 +5825,7 @@ function App() {
                       </div>
                     )}
                     {/* こちらも同じ理由で、部分一致でも候補を出す。カスタム追加は候補の下に並べる */}
-                    <div style={{ maxHeight: 210, overflowY: "auto" }}>
-                      {pickerList.slice(0, 60).map(e => (
-                        <button key={e.n} onClick={() => addExercise(e.n, undefined, exIdx + 1)}
-                          style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, width: "100%", textAlign: "left", background: "transparent", border: `1px solid ${C.border}`, borderRadius: 8, padding: "9px 10px", marginBottom: 5, cursor: "pointer", color: C.text, fontSize: 13, fontFamily: "inherit" }}>
-                          <span style={{ minWidth: 0 }}>{exName(e.n)}{recentNames.includes(e.n) && <span style={{ color: C.muted, fontSize: 11, marginLeft: 6 }}>{t("common.recent")}</span>}</span>
-                          <span style={{ color: C.muted, fontSize: 12, flexShrink: 0 }}>{muscleName(e.m)}{t("common.sep")}{eqName(e.eq)}</span>
-                        </button>
-                      ))}
-                    </div>
+                    {pickerResults(exIdx + 1)}
                     {search.trim() && !findExercise(search.trim()) && (
                       <div style={{ background: C.bg, borderRadius: 10, padding: 10, marginTop: 8 }}>
                         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
@@ -5847,21 +5885,8 @@ function App() {
                 以前は「完全一致でなければカスタム追加パネルに切り替える」出し分けだったため、
                 部分一致(「ベンチ」/"bench")では候補が1件も見えなかった。 */}
             {/* まとまりで絞ったときは枠をやめて画面ごとスクロールし、細かい部位の見出しで区切る(UI レビュー 2026-11 の3・5)。
-                「すべて」「最近使った順」は全種目(150以上)が並ぶので、今までどおり枠の中 */}
-            <div style={pickerMuscle && !search.trim() ? undefined : { maxHeight: 240, overflowY: "auto" }}>
-              {pickerList.map((e, k) => (
-                <React.Fragment key={e.n}>
-                {pickerHeadings && (k === 0 || pickerList[k - 1].m !== e.m) && (
-                  <div style={{ fontSize: 12, fontWeight: 700, color: C.muted, margin: k === 0 ? "0 0 6px" : "12px 0 6px" }}>{muscleName(e.m)}</div>
-                )}
-                <button onClick={() => addExercise(e.n)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, width: "100%", textAlign: "left", background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 12px", marginBottom: 6, cursor: "pointer", color: C.text, fontSize: 13, fontFamily: "inherit" }}>
-                  <span style={{ minWidth: 0 }}>{exName(e.n)}{recentNames.includes(e.n) && <span style={{ color: C.muted, fontSize: 11, marginLeft: 6 }}>{t("common.recent")}</span>}</span>
-                  <span style={{ color: C.muted, fontSize: 12, flexShrink: 0 }}>{pickerHeadings ? eqName(e.eq) : <>{muscleName(e.m)}{t("common.sep")}{eqName(e.eq)}</>}</span>
-                </button>
-                </React.Fragment>
-              ))}
-              {pickerList.length === 0 && <div style={{ color: C.muted, fontSize: 13, textAlign: "center", padding: 12 }}>{t("picker.noMatch")}</div>}
-            </div>
+                「すべて」「最近使った順」は全種目(100以上)が並ぶので、今までどおり枠の中 */}
+            {pickerResults(undefined)}
 
             {/* カスタム追加時の部位・器具設定。候補が出ていても、同じ名前で新しく作りたい場合が
                 あるのでリストとは排他にせず、下に並べる。 */}
@@ -6863,13 +6888,13 @@ function App() {
                       placeholder={t("history.searchAdd")}
                       style={{ width: "100%", background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, padding: "8px 10px", fontSize: 16, fontFamily: "inherit", marginBottom: 8 }} />
                     {editAddSearch.trim() && (
-                      <div style={{ maxHeight: 170, overflowY: "auto" }}>
+                      <>
+                      <div key={editAddSearch.trim()} style={{ maxHeight: 194, overflowY: "auto" }}>
                         {allExercises
                           .filter(e => {
                             const q = editAddSearch.trim();
                             return exMatches(e, q);
                           })
-                          .slice(0, 30)
                           .map(e => (
                             <button key={e.n} onClick={() => editAddExercise(e.n)}
                               style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, width: "100%", textAlign: "left", background: "transparent", border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 10px", marginBottom: 5, cursor: "pointer", color: C.text, fontSize: 13, fontFamily: "inherit" }}>
@@ -6877,13 +6902,15 @@ function App() {
                               <span style={{ color: C.muted, fontSize: 12, flexShrink: 0 }}>{muscleName(e.m)}{t("common.sep")}{eqName(e.eq)}</span>
                             </button>
                           ))}
-                        {!findExercise(editAddSearch.trim()) && (
-                          <button onClick={() => editAddExercise(editAddSearch)}
-                            style={{ ...btn(C.yellow, C.bg), width: "100%", padding: 9, fontSize: 13 }}>
-                            {t("picker.addCustomShort", { name: editAddSearch.trim() })}
-                          </button>
-                        )}
                       </div>
+                      {/* 枠の外に置く(中に入れると、候補が多いときは最後まで送らないと見えない) */}
+                      {!findExercise(editAddSearch.trim()) && (
+                        <button onClick={() => editAddExercise(editAddSearch)}
+                          style={{ ...btn(C.yellow, C.bg), width: "100%", padding: 9, fontSize: 13, marginTop: 8 }}>
+                          {t("picker.addCustomShort", { name: editAddSearch.trim() })}
+                        </button>
+                      )}
+                      </>
                     )}
                   </div>
 
