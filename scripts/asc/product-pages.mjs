@@ -47,7 +47,7 @@ for (const p of conf.pages) {
     console.log(`  ${locale} 画像: ${shots.map(s => s.f).join(" → ")}`);
     const have = await wordsOf(locale);
     const keys = l.keywords.filter(k => have.some(w => w.id === k) || (console.log(`  ${locale} 「${k}」は今の版のキーワード欄に無いので割り当てない`), false));
-    console.log(`  ${locale} 検索語: ${keys.join(", ") || "なし(専用の URL か広告からだけ開く)"}`);
+    console.log(`  ${locale} 検索語: ${keys.join(", ") || "なし(専用の URL からだけ開く)"}`);
     locs.push({ locale, text: l.promotionalText, shots, keys });
   }
   plan.push({ name: p.name, locs });
