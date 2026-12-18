@@ -1061,3 +1061,438 @@ describe("suggestWeeklyGoal(「週の目標を決めましょう」で最初か�
     expect(suggestWeeklyGoal(null, NOW)).toBe(1);
   });
 });
+
+// ---- yearReviewYears / yearReviewDefaultYear / yearReviewNoticeYear / yearReview(年間のまとめ) ----
+// 仕様は src/domain/insight.js の各関数の上のコメント。
+// なぜテストが要るか: 年に1回、12/20〜1/15 にしか案内が出ず、人に見せる画像の数字になる。間違っていても
+// 普段の操作では誰も気づかず、直す機会は1年後になる。年の境目(12/31 と 1/1、年をまたぐ週、1月に見る前の年)は
+// 手元で試しにくいので、ここで縛る。記録は追記順で入っていて日付順とは限らない(ファイル冒頭の注意と同じ)ことと、
+// lb 表示で「画面の数字は同じなのに伸びたことになる」(units.js の snapKg のコメントにある不具合と同じ形)も縛る。
+// 日付は週の目標と同じく、すべて端末の時刻(at)で作る。
+// 対象外: 画像の描画、案内を ✕ で閉じた印、volumeOf / best1RMOf の中身(種目マスターの解決は #appsrc の責務)。
+// ここでは推定1RMに本番と同じ oneRm.js の dayBest1RM を、ボリュームに単純な重量×回数の合計を渡す。
+
+const { yearReviewYears, yearReviewDefaultYear, yearReviewNoticeYear, yearReview, lastWorkoutGap } = loadDomainModule("src/domain/insight.js");
+const { dayBest1RM } = loadDomainModule("src/domain/oneRm.js");
+
+const REVIEW_DEPS = {
+  volumeOf: (ex) => ex.sets.filter(s => !s.warmup).reduce((sum, s) => sum + s.weight * s.reps, 0),
+  best1RMOf: (ex) => dayBest1RM(ex.sets, false, 0, 0),
+};
+
+// 1日分の記録。table は { 種目名: セットの並び }。
+const logAt = (date, table, overrides = {}) => ({
+  date: date.toISOString(),
+  exercises: Object.entries(table).map(([name, sets]) => ({ name, sets })),
+  ...overrides,
+});
+const oneSet = (weight, overrides = {}) => [sampleSet({ weight, ...overrides })];
+// 回数だけを満たすための記録。加重なし・毎回同じ内容なので、自己ベスト・前回超え・伸びには数えられない。
+const PLAIN = { "プランク": [sampleSet({ weight: 0, reps: 10 })] };
+const plainAt = (...dates) => dates.map(d => logAt(d, PLAIN));
+const plainYear = (year, count) => plainAt(...Array.from({ length: count }, (_, i) => at(year, 6, 1 + i)));
+
+const BENCH = "ベンチプレス";
+const SQUAT = "スクワット";
+const REVIEW_NOW = at(2026, 12, 20).getTime();
+const review2026 = (ws, goal = null, deps = REVIEW_DEPS) => yearReview(ws, 2026, goal, REVIEW_NOW, deps);
+
+describe("yearReviewYears(まとめを作れる年。端末の時刻で年を区切る)", () => {
+  it("12/31 23:59 の記録はその年、1/1 0:00 の記録は次の年に入る", () => {
+    const ws = [...plainYear(2025, 2), ...plainAt(at(2025, 12, 31, 23, 59), at(2026, 1, 1, 0, 0)), ...plainYear(2026, 2)];
+    expect(yearReviewYears(ws, REVIEW_NOW)).toEqual([2026, 2025]);
+    const y2025 = yearReview(ws, 2025, null, REVIEW_NOW, REVIEW_DEPS);
+    const y2026 = review2026(ws);
+    expect([y2025.count, y2025.months[0], y2025.months[11]]).toEqual([3, 0, 1]);
+    expect([y2026.count, y2026.months[0], y2026.months[11]]).toEqual([3, 1, 0]);
+  });
+
+  it("記録が2回の年は出ず、3回の年は出る", () => {
+    expect(yearReviewYears(plainYear(2026, 2), REVIEW_NOW)).toEqual([]);
+    expect(yearReviewYears(plainYear(2026, 3), REVIEW_NOW)).toEqual([2026]);
+  });
+
+  it("追記順に関わらず、新しい年から並べる", () => {
+    const ws = [...plainYear(2025, 3), ...plainYear(2026, 3), ...plainYear(2024, 3)];
+    expect(yearReviewYears(ws, REVIEW_NOW)).toEqual([2026, 2025, 2024]);
+  });
+
+  it("今より後の年の記録(日付の打ち間違い)は、3回以上あっても出ない", () => {
+    const ws = [...plainYear(2026, 3), ...plainYear(2027, 3)];
+    expect(yearReviewYears(ws, REVIEW_NOW)).toEqual([2026]);
+    expect(yearReview(ws, 2027, null, REVIEW_NOW, REVIEW_DEPS)).toBe(null);
+  });
+
+  it("日付が壊れた記録があっても落ちず、回数にも入れない", () => {
+    const broken = ["not a date", "", undefined].map(date => ({ ...logAt(at(2026, 1, 1), PLAIN), date }));
+    expect(yearReviewYears([...broken, ...plainYear(2026, 2)], REVIEW_NOW)).toEqual([]);
+    expect(yearReviewYears([...broken, ...plainYear(2026, 3)], REVIEW_NOW)).toEqual([2026]);
+    expect(review2026([...broken, ...plainYear(2026, 3)]).count).toBe(3);
+  });
+
+  it("記録が無ければ空", () => {
+    expect(yearReviewYears([], REVIEW_NOW)).toEqual([]);
+    expect(yearReviewYears(null, REVIEW_NOW)).toEqual([]);
+  });
+});
+
+describe("yearReviewDefaultYear(最初に見せる年)", () => {
+  it("1月に開くと、今年の記録が3回以上あっても前の年を見せる", () => {
+    const ws = [...plainYear(2025, 3), ...plainAt(at(2026, 1, 2), at(2026, 1, 3), at(2026, 1, 4))];
+    expect(yearReviewDefaultYear(ws, at(2026, 1, 5).getTime())).toBe(2025);
+    expect(yearReviewDefaultYear(ws, at(2026, 1, 31, 23, 59).getTime())).toBe(2025);
+  });
+
+  it("1月でも前の年が3回未満なら、作れる一番新しい年を見せる", () => {
+    const thisYear = plainAt(at(2026, 1, 2), at(2026, 1, 3), at(2026, 1, 4));
+    const now = at(2026, 1, 5).getTime();
+    expect(yearReviewDefaultYear([...plainYear(2025, 2), ...plainYear(2024, 3), ...thisYear], now)).toBe(2026);
+    expect(yearReviewDefaultYear([...plainYear(2025, 2), ...plainYear(2024, 3)], now)).toBe(2024);
+  });
+
+  it("2月以降は作れる一番新しい年を見せる", () => {
+    const ws = [...plainYear(2025, 3), ...plainAt(at(2026, 1, 2), at(2026, 1, 3), at(2026, 1, 4))];
+    expect(yearReviewDefaultYear(ws, at(2026, 2, 1, 0, 0).getTime())).toBe(2026);
+    expect(yearReviewDefaultYear(ws, REVIEW_NOW)).toBe(2026);
+  });
+
+  it("作れる年が無ければ null", () => {
+    expect(yearReviewDefaultYear(plainYear(2026, 2), REVIEW_NOW)).toBe(null);
+    expect(yearReviewDefaultYear([], at(2026, 1, 5).getTime())).toBe(null);
+  });
+});
+
+describe("yearReviewNoticeYear(案内を出す期間は 12/20〜1/15)", () => {
+  const ws = [...plainYear(2025, 3), ...plainYear(2026, 3)];
+  const noticeAt = (...args) => yearReviewNoticeYear(ws, at(...args).getTime());
+
+  it("12/19 23:59 までは出さず、12/20 0:00 から 12/31 23:59 まではその年を案内する", () => {
+    expect(noticeAt(2026, 12, 19, 23, 59)).toBe(null);
+    expect(noticeAt(2026, 12, 20, 0, 0)).toBe(2026);
+    expect(noticeAt(2026, 12, 31, 23, 59)).toBe(2026);
+  });
+
+  it("1/1 0:00 から 1/15 23:59 までは前の年を案内し、1/16 0:00 からは出さない", () => {
+    expect(noticeAt(2027, 1, 1, 0, 0)).toBe(2026);
+    expect(noticeAt(2027, 1, 15, 23, 59)).toBe(2026);
+    expect(noticeAt(2027, 1, 16, 0, 0)).toBe(null);
+  });
+
+  it("ほかの月の20日以降や15日以前には出さない", () => {
+    expect(noticeAt(2026, 11, 25)).toBe(null);
+    expect(noticeAt(2026, 2, 10)).toBe(null);
+  });
+
+  it("案内する年の記録が3回未満なら、ほかに作れる年があっても出さない", () => {
+    const few = [...plainYear(2025, 3), ...plainYear(2026, 2)];
+    expect(yearReviewNoticeYear(few, at(2026, 12, 25).getTime())).toBe(null);
+    expect(yearReviewNoticeYear(few, at(2027, 1, 5).getTime())).toBe(null);
+  });
+});
+
+describe("yearReview の回数・ボリューム・月ごと・週の数", () => {
+  it("その年の分だけを数える(同じ日の2回は2回、月曜から日曜までは1つの週)", () => {
+    const ws = [
+      logAt(at(2025, 12, 1), { [BENCH]: oneSet(100, { reps: 10 }) }),
+      logAt(at(2026, 1, 5, 0, 0), { [BENCH]: oneSet(50, { reps: 10 }) }),    // 月曜
+      logAt(at(2026, 1, 11, 23, 59), { [BENCH]: oneSet(50, { reps: 10 }) }), // 同じ週の日曜
+      logAt(at(2026, 1, 12, 0, 0), { [BENCH]: oneSet(50, { reps: 10 }) }),   // 次の週の月曜
+      logAt(at(2026, 3, 3, 7), { [BENCH]: oneSet(50, { reps: 10 }) }),
+      logAt(at(2026, 3, 3, 19), { [BENCH]: oneSet(50, { reps: 10 }) }),
+    ];
+    expect(review2026(ws)).toMatchObject({
+      year: 2026, count: 5, volume: 2500, weeks: 3,
+      months: [3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    });
+  });
+
+  it("記録が3回未満の年は null", () => {
+    expect(review2026(plainYear(2026, 2))).toBe(null);
+    expect(review2026([])).toBe(null);
+    expect(review2026(null)).toBe(null);
+  });
+
+  // 過去日の記録を後から足したり日付を直したりすると、追記順と日付順がずれる。
+  it("追記順が日付順でなくても同じ結果になる", () => {
+    const ws = [
+      logAt(at(2025, 12, 20), { [BENCH]: oneSet(60) }),
+      logAt(at(2026, 2, 1), { [BENCH]: oneSet(62.5), [SQUAT]: oneSet(100) }),
+      logAt(at(2026, 3, 1), { [BENCH]: oneSet(65), [SQUAT]: oneSet(95) }),
+      logAt(at(2026, 4, 1), { [BENCH]: oneSet(60), [SQUAT]: oneSet(110) }),
+    ];
+    const expected = { count: 3, prCount: 2, beaten: 3, improved: { name: SQUAT, from: 100, to: 110, diff: 10 } };
+    const inOrder = review2026(ws, 1);
+    expect(inOrder).toMatchObject(expected);
+    expect(review2026([...ws].reverse(), 1)).toEqual(inOrder);
+    expect(review2026([ws[2], ws[0], ws[3], ws[1]], 1)).toEqual(inOrder);
+  });
+
+  it("渡した記録の中身も並びも書き換えない", () => {
+    const ws = [
+      logAt(at(2026, 4, 1), { [BENCH]: oneSet(77.5) }),
+      logAt(at(2026, 2, 1), { [BENCH]: oneSet(60) }),
+      logAt(at(2026, 3, 1), { [BENCH]: oneSet(70) }),
+    ];
+    const before = structuredClone(ws);
+    review2026(ws, 2, { ...REVIEW_DEPS, conv: LB_CONV });
+    expect(ws).toEqual(before);
+  });
+});
+
+describe("yearReview の自己ベスト(推定1RMを更新した種目の数)", () => {
+  it("初めてやった日は更新に数えない", () => {
+    const ws = [logAt(at(2026, 2, 1), { [BENCH]: oneSet(60) }), ...plainYear(2026, 2)];
+    expect(review2026(ws).prCount).toBe(0);
+  });
+
+  it("前の年の記録を超えたら、その年に初めてやった日でも数える", () => {
+    const ws = [logAt(at(2025, 12, 1), { [BENCH]: oneSet(60) }), logAt(at(2026, 2, 1), { [BENCH]: oneSet(62.5) }), ...plainYear(2026, 2)];
+    expect(review2026(ws).prCount).toBe(1);
+  });
+
+  it("その年の中で伸びても、前の年の自己ベストに届いていなければ数えない", () => {
+    const ws = [
+      logAt(at(2025, 5, 1), { [BENCH]: oneSet(100) }),
+      logAt(at(2025, 12, 1), { [BENCH]: oneSet(70) }),
+      logAt(at(2026, 2, 1), { [BENCH]: oneSet(80) }),
+      logAt(at(2026, 3, 1), { [BENCH]: oneSet(90) }),
+      ...plainYear(2026, 1),
+    ];
+    expect(review2026(ws).prCount).toBe(0);
+  });
+
+  it("同じ種目は何度更新しても1回、別の種目はそれぞれ数える", () => {
+    const ws = [60, 62.5, 65, 67.5].map((w, i) => logAt(at(2026, 2 + i, 1), { [BENCH]: oneSet(w) }));
+    expect(review2026(ws).prCount).toBe(1);
+    const two = [60, 62.5, 65].map((w, i) => logAt(at(2026, 2 + i, 1), { [BENCH]: oneSet(w), [SQUAT]: oneSet(w + 40) }));
+    expect(review2026(two).prCount).toBe(2);
+  });
+
+  it("自己ベストと同じ記録は更新に数えない", () => {
+    const ws = [1, 2, 3].map(m => logAt(at(2026, m, 1), { [BENCH]: oneSet(60) }));
+    expect(review2026(ws).prCount).toBe(0);
+  });
+
+  it("前の年のまとめに、次の年の記録は影響しない", () => {
+    const ws = [logAt(at(2026, 2, 1), { [BENCH]: oneSet(80) }), logAt(at(2025, 12, 1), { [BENCH]: oneSet(60) }), ...plainYear(2025, 2)];
+    expect(yearReview(ws, 2025, null, REVIEW_NOW, REVIEW_DEPS)).toMatchObject({ prCount: 0, beaten: 0, improved: null });
+  });
+});
+
+describe("yearReview の beaten(前回の同じ番手を超えたセットの数。セット行の緑と同じ規則)", () => {
+  it("その年の最初の記録は、前の年の最後の記録と比べる(前の年の一番良い記録ではない)", () => {
+    const ws = [
+      logAt(at(2025, 11, 1), { [BENCH]: oneSet(80) }),
+      logAt(at(2025, 12, 1), { [BENCH]: oneSet(60) }),
+      logAt(at(2026, 2, 1), { [BENCH]: oneSet(62.5) }),
+      ...plainYear(2026, 2),
+    ];
+    expect(review2026(ws).beaten).toBe(1);
+  });
+
+  it("間にその種目をやらない日が挟まっても、最後にやった日の同じ番手と比べる", () => {
+    const ws = [
+      logAt(at(2026, 2, 1), { [BENCH]: [sampleSet({ weight: 60 }), sampleSet({ weight: 50 })] }),
+      logAt(at(2026, 2, 3), { [SQUAT]: oneSet(100) }),
+      logAt(at(2026, 2, 5), { [BENCH]: [sampleSet({ weight: 62.5 }), sampleSet({ weight: 52.5 }), sampleSet({ weight: 70 })] }),
+    ];
+    expect(review2026(ws).beaten).toBe(2);
+  });
+
+  it("補助あり・ウォームアップ・RIR なしのセットは数えない", () => {
+    const beatenBy = (set) => review2026([
+      logAt(at(2026, 2, 1), { [BENCH]: oneSet(60) }),
+      logAt(at(2026, 2, 3), { [BENCH]: [sampleSet({ weight: 80, ...set })] }),
+      ...plainYear(2026, 1),
+    ]).beaten;
+    expect(beatenBy({})).toBe(1); // 除外の条件が無ければ数える(対照)
+    expect(beatenBy({ assisted: true })).toBe(0);
+    expect(beatenBy({ warmup: true })).toBe(0);
+    expect(beatenBy({ rir: "" })).toBe(0);
+    expect(beatenBy({ rir: null })).toBe(0);
+    expect(beatenBy({ rir: undefined })).toBe(0);
+  });
+
+  it("前回のウォームアップは番手に入れずに比べる", () => {
+    const ws = [
+      logAt(at(2026, 2, 1), { [BENCH]: [sampleSet({ weight: 20, warmup: true }), sampleSet({ weight: 60 })] }),
+      logAt(at(2026, 2, 3), { [BENCH]: oneSet(60) }),
+      ...plainYear(2026, 1),
+    ];
+    expect(review2026(ws).beaten).toBe(0);
+  });
+});
+
+describe("yearReview の improved(その年の最初の記録から、その年の最高まで)", () => {
+  it("最後の記録ではなく、その年の最高までの差を出し、最高の日の種目を返す", () => {
+    const ws = [60, 80, 70].map((w, i) => logAt(at(2026, 2 + i, 1), { [BENCH]: oneSet(w) }));
+    const { improved } = review2026(ws);
+    expect(improved).toEqual({ name: BENCH, from: 60, to: 80, diff: 20, ex: ws[1].exercises[0] });
+  });
+
+  it("起点は前の年の記録ではなく、その年の最初の記録", () => {
+    const ws = [logAt(at(2025, 12, 1), { [BENCH]: oneSet(40) }), ...[60, 62.5, 65].map((w, i) => logAt(at(2026, 2 + i, 1), { [BENCH]: oneSet(w) }))];
+    expect(review2026(ws).improved).toMatchObject({ from: 60, to: 65, diff: 5 });
+  });
+
+  it("重量が伸びた種目が無ければ null(下がった・同じ・1回だけ)", () => {
+    const ws = [
+      logAt(at(2026, 2, 1), { [BENCH]: oneSet(80), [SQUAT]: oneSet(100, { reps: 5 }) }),
+      logAt(at(2026, 3, 1), { [BENCH]: oneSet(70), [SQUAT]: oneSet(100, { reps: 8 }) }),
+      logAt(at(2026, 4, 1), { "デッドリフト": oneSet(120) }),
+    ];
+    expect(review2026(ws).improved).toBe(null);
+  });
+
+  it("差が一番大きい種目を選ぶ(伸びた割合ではない)", () => {
+    const ws = [
+      logAt(at(2026, 2, 1), { "サイドレイズ": oneSet(5), [SQUAT]: oneSet(100), [BENCH]: oneSet(60) }),
+      logAt(at(2026, 3, 1), { "サイドレイズ": oneSet(10), [SQUAT]: oneSet(120), [BENCH]: oneSet(70) }),
+      ...plainYear(2026, 1),
+    ];
+    expect(review2026(ws).improved).toMatchObject({ name: SQUAT, from: 100, to: 120, diff: 20 });
+  });
+
+  it("補助ありのセットは、起点にも最高にもしない", () => {
+    const ws = [
+      logAt(at(2026, 2, 1), { [BENCH]: oneSet(40, { assisted: true }) }),
+      logAt(at(2026, 3, 1), { [BENCH]: oneSet(60) }),
+      logAt(at(2026, 4, 1), { [BENCH]: [sampleSet({ weight: 100, assisted: true }), sampleSet({ weight: 65 })] }),
+    ];
+    expect(review2026(ws).improved).toMatchObject({ from: 60, to: 65, diff: 5 });
+  });
+
+  it("差は0.1に丸め、小数の引き算の誤差を出さない", () => {
+    const ws = [62.3, 62.4, 62.4].map((w, i) => logAt(at(2026, 2 + i, 1), { [BENCH]: oneSet(w) }));
+    expect(review2026(ws).improved).toMatchObject({ from: 62.3, to: 62.4, diff: 0.1 });
+  });
+});
+
+describe("yearReview の lb 表示(保存は kg、比べるのは画面の数字)", () => {
+  const LB_DEPS = { ...REVIEW_DEPS, conv: LB_CONV };
+
+  it("from・to・diff は lb の数字になり、前回超えも数える", () => {
+    const ws = [135, 145, 155].map((lb, i) => logAt(at(2026, 2 + i, 1), { [BENCH]: oneSet(lbUnits.fromU(lb)) }));
+    const r = review2026(ws, null, LB_DEPS);
+    expect(r.improved).toMatchObject({ name: BENCH, from: 135, to: 155, diff: 20 });
+    expect(r.beaten).toBe(2);
+  });
+
+  it("kg で記録した 77.5kg と、lb で打ち直した 171lb(77.56kg)は同じ重量として扱う", () => {
+    const ws = [77.5, lbUnits.fromU(171), 77.5].map((w, i) => logAt(at(2026, 2 + i, 1), { [BENCH]: oneSet(w) }));
+    expect(review2026(ws, null, LB_DEPS)).toMatchObject({ beaten: 0, improved: null });
+  });
+});
+
+describe("yearReview の goalStreak(目標に届いた週が、その年にいちばん長く続いた数)", () => {
+  // 月曜の日付から、その週に count 回。
+  const weekFrom = (y, m, d, count) => plainAt(...Array.from({ length: count }, (_, i) => at(y, m, d + i)));
+
+  it("目標が無ければ(null・範囲外)0", () => {
+    const ws = weekFrom(2026, 11, 9, 3);
+    expect(review2026(ws, 3).goalStreak).toBe(1); // 目標があれば届いている(対照)
+    expect(review2026(ws, null).goalStreak).toBe(0);
+    expect(review2026(ws, undefined).goalStreak).toBe(0);
+    expect(review2026(ws, 0).goalStreak).toBe(0);
+  });
+
+  it("最後の連続ではなく、いちばん長い連続を返す", () => {
+    const ws = [
+      ...weekFrom(2026, 3, 2, 2), ...weekFrom(2026, 3, 9, 2), ...weekFrom(2026, 3, 16, 2),
+      ...weekFrom(2026, 3, 23, 1), // 届かなかった週
+      ...weekFrom(2026, 3, 30, 2), ...weekFrom(2026, 4, 6, 2),
+    ];
+    expect(review2026(ws, 2).goalStreak).toBe(3);
+  });
+
+  it("年をまたぐ週(2025-12-29〜2026-01-04)は、両方の年の記録を合わせて数える", () => {
+    const ws = [
+      ...plainAt(at(2025, 12, 22), at(2025, 12, 24)),
+      ...plainAt(at(2025, 12, 29), at(2026, 1, 2)), // 片方の年だけでは1回ずつで届かない
+      ...plainAt(at(2026, 1, 5), at(2026, 1, 7)),
+    ];
+    expect(yearReview(ws, 2025, 2, REVIEW_NOW, REVIEW_DEPS).goalStreak).toBe(2);
+    expect(review2026(ws, 2).goalStreak).toBe(2);
+  });
+
+  it("その年にかからない週の連続は入れない", () => {
+    const ws = [
+      ...weekFrom(2025, 6, 2, 2), ...weekFrom(2025, 6, 9, 2), ...weekFrom(2025, 6, 16, 2),
+      ...weekFrom(2026, 6, 1, 2), ...weekFrom(2026, 7, 6, 1),
+    ];
+    expect(review2026(ws, 2).goalStreak).toBe(1);
+  });
+
+  it("今週がまだ目標に届いていなくても、それまでの最長は残る", () => {
+    // 「今」は 2026-12-20(日)。今週は 12-14(月)から
+    const ws = [...weekFrom(2026, 11, 23, 2), ...weekFrom(2026, 11, 30, 2), ...weekFrom(2026, 12, 7, 2), ...weekFrom(2026, 12, 14, 1)];
+    expect(review2026(ws, 2).goalStreak).toBe(3);
+    expect(review2026([...ws, ...plainAt(at(2026, 12, 18))], 2).goalStreak).toBe(4);
+  });
+});
+
+// ---- lastWorkoutGap(久しぶりに開いたときの「前回は3週間前」) ----
+// なぜテストが要るか: 14日以上空けないと画面に出ないので、手元で踏みにくい。時刻の差で数えると「夜にやって、
+// 14日後の朝に開いた」人に出ず、追記順の最後を見ると、後から足した過去日の記録が「前回」になる。
+// 対象外: 「3週間前」の文言と、✕ で閉じた印(#appsrc 側)。
+
+describe("lastWorkoutGap(最後の記録から14日以上。暦日で数える)", () => {
+  const GAP_NOW = at(2026, 12, 19, 6, 0).getTime();
+  const gapFrom = (date, now = GAP_NOW) => lastWorkoutGap([logAt(date, { [BENCH]: oneSet(60) })], now);
+
+  it("13日空きなら null、14日空きなら返す", () => {
+    expect(gapFrom(at(2026, 12, 6, 6, 0))).toBe(null);
+    expect(gapFrom(at(2026, 12, 5, 6, 0))).toMatchObject({ days: 14 });
+  });
+
+  it("時刻の差が14日に満たなくても、暦日で14日なら返す(夜にやって、14日後の朝に開いた)", () => {
+    expect(gapFrom(at(2026, 12, 5, 23, 59), at(2026, 12, 19, 0, 0).getTime())).toMatchObject({ days: 14 });
+  });
+
+  it("時刻の差がほぼ14日でも、暦日で13日なら null", () => {
+    expect(gapFrom(at(2026, 12, 6, 0, 0), at(2026, 12, 19, 23, 59).getTime())).toBe(null);
+  });
+
+  it("日数は暦日で数える", () => {
+    expect(gapFrom(at(2026, 11, 29))).toMatchObject({ days: 20 });
+    expect(gapFrom(at(2026, 11, 28))).toMatchObject({ days: 21 });
+  });
+
+  it("記録が無い、または日付の読める記録が無ければ null", () => {
+    expect(lastWorkoutGap([], GAP_NOW)).toBe(null);
+    expect(lastWorkoutGap(null, GAP_NOW)).toBe(null);
+    expect(lastWorkoutGap([sampleWorkout({ date: "not a date" }), sampleWorkout({ date: "" })], GAP_NOW)).toBe(null);
+  });
+
+  it("追記順の最後ではなく、日付が一番新しい記録を返す(壊れた日付は飛ばす)", () => {
+    const newest = logAt(at(2026, 11, 20), { [BENCH]: oneSet(65) }, { session: "Push" });
+    const ws = [logAt(at(2026, 10, 1), { [BENCH]: oneSet(50) }), newest, logAt(at(2026, 11, 1), { [BENCH]: oneSet(60) }), sampleWorkout({ date: "not a date" })];
+    expect(lastWorkoutGap(ws, GAP_NOW)).toMatchObject({ date: newest.date, session: "Push" });
+  });
+
+  it("追記順の最後が古くても、14日以内の記録があれば null", () => {
+    const ws = [logAt(at(2026, 12, 10), { [BENCH]: oneSet(60) }), logAt(at(2026, 10, 1), { [BENCH]: oneSet(50) })];
+    expect(lastWorkoutGap(ws, GAP_NOW)).toBe(null);
+  });
+
+  it("種目ごとにトップセットを返し、全セット補助ありの種目は除く", () => {
+    const w = logAt(at(2026, 11, 20), {
+      [BENCH]: [sampleSet({ weight: 60, reps: 8 }), sampleSet({ weight: 65, reps: 5 })],
+      "懸垂": oneSet(0, { assisted: true }),
+      [SQUAT]: oneSet(100),
+    });
+    const { exercises, session } = lastWorkoutGap([w], GAP_NOW);
+    expect(exercises.map(x => [x.ex.name, x.top.weight, x.top.reps])).toEqual([[BENCH, 65, 5], [SQUAT, 100, 8]]);
+    expect(session).toBe(null);
+  });
+
+  it("見せられる種目が1つも無ければ null", () => {
+    expect(lastWorkoutGap([logAt(at(2026, 11, 20), { "懸垂": oneSet(0, { assisted: true }) })], GAP_NOW)).toBe(null);
+  });
+
+  it("一番新しい記録が未来の日付なら null", () => {
+    expect(gapFrom(at(2027, 1, 10))).toBe(null);
+    const ws = [logAt(at(2026, 11, 1), { [BENCH]: oneSet(60) }), logAt(at(2027, 1, 10), { [BENCH]: oneSet(60) })];
+    expect(lastWorkoutGap(ws, GAP_NOW)).toBe(null);
+  });
+});

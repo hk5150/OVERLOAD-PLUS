@@ -456,10 +456,9 @@ const STRINGS = {
   "split.backToToday": { ja: "‹ 今日に戻る",            en: "‹ Back to today" },
   // 起動直後の「今日」の画面(2026-11-29)
   // 久しぶりに開いたとき(14日以上)。数字を勧めない・空いたことを責めない
-  "gap.title":         { ja: "前回は{ago}、{date}",     en: "Last workout: {ago}, {date}" },
-  "gap.weeks":         { ja: "{n}週間前",               en: "{n} weeks ago" },
-  "gap.months":        { ja: "{n}か月前",               en: "{n} months ago" },
-  "gap.sub":           { ja: "そのときの記録（種目ごとの一番重いセット）", en: "What you did then (top set per exercise)" },
+  "gap.title":         { ja: "前回は{date}",             en: "Last workout: {date}" },
+  "gap.titleDay":      { ja: "前回は{day}、{date}",      en: "Last workout: {day}, {date}" },
+  "gap.sub":           { ja: "{n}日前の記録（種目ごとの一番重いセット）", en: "{n} days ago (top set per exercise)" },
   // 年間のまとめ
   "year.title":        { ja: "{y}年のまとめ",           en: "{y} in review" },
   "year.chip":         { ja: "{y}年",                   en: "{y}" },
@@ -468,7 +467,6 @@ const STRINGS = {
   "year.failed":       { ja: "画像を作れませんでした。閉じてもう一度お試しください。", en: "Couldn't make the image. Close this and try again." },
   "year.count":        { ja: "トレーニング",             en: "WORKOUTS" },
   "year.volume":       { ja: "総ボリューム",             en: "TOTAL VOLUME" },
-  "year.month":        { ja: "{m}月",                   en: "{m}" },
   "year.weeks":        { ja: "トレーニングした週",       en: "WEEKS TRAINED" },
   "year.goalStreak":   { ja: "週{goal}回が続いた最長",   en: "LONGEST {goal}-A-WEEK STREAK" },
   "year.prs":          { ja: "自己ベストを更新した種目", en: "LIFTS WITH A NEW BEST" },

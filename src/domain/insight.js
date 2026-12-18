@@ -399,7 +399,7 @@ function longestGoalStreak(workouts, goal, year, now) {
   return max;
 }
 
-// ── 久しぶりに開いたとき(「前回は3週間前」)──
+// ── 久しぶりに開いたとき(「前回は Legs、12/14」)──
 // 最後の記録から RETURN_GAP_DAYS 日以上(暦日)空いていたら、その日の種目ごとのトップセットを返す。空いていなければ null。
 // 数字を見せるだけで、今日やる重さは勧めない。記録の並びは追記順なので、日付が一番新しいものを探す
 const RETURN_GAP_DAYS = 14;
@@ -415,7 +415,7 @@ function lastWorkoutGap(workouts, now) {
   const days = Math.round((day(now) - day(lastT)) / 86400000); // 夏時間の1時間は丸めで吸収する
   if (days < RETURN_GAP_DAYS) return null;
   const exercises = (last.exercises || []).map(ex => ({ ex, top: topSetOf(ex) })).filter(x => x.top);
-  return exercises.length ? { date: last.date, days, weeks: Math.floor(days / 7), session: last.session || null, exercises } : null;
+  return exercises.length ? { date: last.date, days, session: last.session || null, exercises } : null;
 }
 
 globalThis.exerciseInsight = exerciseInsight;

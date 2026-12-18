@@ -2416,20 +2416,25 @@ function App() {
     g.save(); g.translate(0, OY);
     drawBrand();
     g.textBaseline = "alphabetic"; g.textAlign = "left";
-    g.fillStyle = C.text; g.font = `800 72px ${FONT_UI}`; g.fillText(t("year.title", { y: r.year }), P, 236);
+    // 西暦と英語は数字・ラベルと同じ Barlow Condensed、日本語(「年のまとめ」)だけ端末のフォント
+    g.fillStyle = C.text; g.font = `800 88px ${BAR}`;
+    const head = ja ? String(r.year) : t("year.title", { y: r.year }); g.fillText(head, P, 236);
+    if (ja) { const hw = g.measureText(head).width; g.font = `800 68px ${FONT_UI}`; g.fillText(t("year.title", { y: "" }), P + hw + 4, 236); }
     // 左: 記録の回数(主役) / 右: 総ボリューム
-    const label = (txt, x, y, align = "left") => { g.textAlign = align; g.fillStyle = C.muted; g.font = `600 32px ${LAB}`; g.fillText(txt, x, y); g.textAlign = "left"; };
+    const label = (txt, x, y) => { g.fillStyle = C.muted; g.font = `600 32px ${LAB}`; g.fillText(txt, x, y); };
     label(t("year.count"), P, 316);
     g.fillStyle = C.yellow; g.font = `800 210px ${BAR}`;
     const cnt = String(r.count); g.fillText(cnt, P - 2, 490);
     const cw = g.measureText(cnt).width;
     if (ja) { g.fillStyle = C.muted; g.font = `700 52px ${FONT_UI}`; g.fillText("回", P + cw + 4, 486); }
-    label(t("year.volume"), W - P, 316, "right");
-    const vol = Math.round(toU(r.volume)).toLocaleString();
+    // 総ボリュームは下の2列目と同じ左端に揃える。記録の回数が3桁で幅を取るときだけ右へ逃がす
+    const vx = Math.max(W / 2, P + cw + (ja ? 64 : 0) + 32), vol = Math.round(toU(r.volume)).toLocaleString();
     g.font = `700 56px ${BAR}`; const uw = g.measureText(uLabel()).width + 10;
-    g.textAlign = "right"; g.fillStyle = C.muted; g.fillText(uLabel(), W - P, 486);
-    fit(vol, 120, W - P * 2 - cw - (ja ? 70 : 10) - uw - 40, 800, BAR);
-    g.fillStyle = C.text; g.fillText(vol, W - P - uw, 486);
+    const vz = fit(vol, 120, W - P - vx - uw, 800, BAR);
+    g.fillStyle = C.text; g.fillText(vol, vx - 2, 488);
+    const vw = g.measureText(vol).width;
+    g.fillStyle = C.muted; g.font = `700 56px ${BAR}`; g.fillText(uLabel(), vx + vw + 8, 488);
+    label(t("year.volume"), vx, 488 - Math.round(vz * 0.72) - 24);
     g.restore();
 
     // 下の残り: 月ごとの棒 → 4つの数 → いちばん伸びた種目。ストーリーは縦に余るので棒を高くする
@@ -2442,37 +2447,37 @@ function App() {
       r.prCount > 0 ? [r.prCount, t("year.prs"), ja ? "種目" : ""] : null,
       r.beaten > 0 ? [r.beaten, t("year.beaten"), ja ? "セット" : ""] : null,
     ].filter(Boolean);
-    const rowsN = Math.ceil(cells.length / 2), ROW = story ? 176 : 140;
-    const bestH = r.improved ? (story ? 190 : 158) : 0;
-    const gridTop = FB - bestH - rowsN * ROW;
+    const rowsN = Math.ceil(cells.length / 2), ROW = story ? 172 : 144, PAD = story ? 24 : 12; // PAD は線とラベルの間に足す分
+    const bestH = r.improved ? (story ? 200 : 168) : 0;
+    const gridTop = FB - bestH - rowsN * ROW - PAD;
     // 棒
-    const max = Math.max(...r.months), base = gridTop - (story ? 96 : 74), barTop = top0 + 40;
+    const max = Math.max(...r.months), base = gridTop - (story ? 92 : 66), barTop = top0 + 40;
     const slot = (W - P * 2) / 12, bw = 44;
     r.months.forEach((n, i) => {
       const cx = P + slot * i + slot / 2, h = n > 0 ? Math.max(8, (base - barTop) * n / max) : 3;
-      g.fillStyle = n > 0 ? (n === max ? C.yellow : C.grey) : C.border;
+      g.fillStyle = n > 0 ? (n === max ? C.yellow : C.grey) : C.muted;
       g.fillRect(cx - bw / 2, base - h, bw, h);
       g.textAlign = "center";
       if (n > 0) { g.fillStyle = n === max ? C.yellow : C.text; g.font = `700 30px ${BAR}`; g.fillText(String(n), cx, base - h - 10); }
-      g.fillStyle = C.muted; g.font = `600 26px ${LAB}`; g.fillText(t("year.month", { m: ja ? i + 1 : "JFMAMJJASOND"[i] }), cx, base + 36);
+      g.fillStyle = C.muted; g.font = `600 30px ${BAR}`; g.fillText(ja ? String(i + 1) : "JFMAMJJASOND"[i], cx, base + 38);
     });
-    // 4つの数(2列)。箱に入れず、線で区切る
+    // 4つの数(2列)。上に線を1本だけ引き、段の間は余白で分ける
+    g.fillStyle = C.border; g.fillRect(P, gridTop, W - P * 2, 2);
     const colW = (W - P * 2) / 2;
     cells.forEach(([n, lab, unitTxt], i) => {
-      const x = P + (i % 2) * colW, y = gridTop + Math.floor(i / 2) * ROW;
-      if (i % 2 === 0) { g.fillStyle = C.border; g.fillRect(P, y, W - P * 2, 2); }
+      const x = P + (i % 2) * colW, y = gridTop + PAD + Math.floor(i / 2) * ROW;
       g.textAlign = "left"; g.fillStyle = C.muted;
       fit(lab, 30, colW - 24, 600, LAB); g.fillText(lab, x, y + (story ? 56 : 44));
-      g.fillStyle = C.text; g.font = `800 84px ${BAR}`; g.fillText(String(n), x - 2, y + (story ? 144 : 120));
+      g.fillStyle = C.text; g.font = `800 84px ${BAR}`; g.fillText(String(n), x - 2, y + (story ? 132 : 116));
       const nw = g.measureText(String(n)).width;
-      g.fillStyle = C.muted; g.font = `700 32px ${LAB}`; g.fillText(unitTxt, x + nw + 8, y + (story ? 144 : 120));
+      g.fillStyle = C.muted; g.font = `700 32px ${LAB}`; g.fillText(unitTxt, x + nw + 8, y + (story ? 132 : 116));
     });
     // いちばん伸びた種目
     if (r.improved) {
       const im = r.improved, y = FB - bestH;
       g.fillStyle = C.border; g.fillRect(P, y, W - P * 2, 2);
-      label(t("year.improved"), P, y + (story ? 58 : 46));
-      const by = y + (story ? 142 : 118);
+      label(t("year.improved"), P, y + (story ? 64 : 54));
+      const by = y + (story ? 150 : 128);
       const plus = `+${im.diff}${uLabel()}`;
       g.textAlign = "right"; g.fillStyle = C.green; g.font = `800 84px ${BAR}`; g.fillText(plus, W - P, by);
       const pw = g.measureText(plus).width;
@@ -2480,8 +2485,8 @@ function App() {
       const bwEx = (im.ex.bwFactor || 0) > 0;
       const wt = (w) => bwEx ? (w > 0 ? `BW+${w}` : "BW") : String(w);
       const range = `${wt(im.from)} → ${wt(im.to)}${uLabel()}`;
-      g.fillStyle = C.muted; g.font = `600 34px ${BAR}`; g.fillText(range, W - P, y + (story ? 58 : 46));
-      g.textAlign = "left"; g.fillStyle = C.text; g.font = `700 44px ${FONT_UI}`;
+      g.fillStyle = C.muted; g.font = `600 34px ${BAR}`; g.fillText(range, W - P, y + (story ? 64 : 54));
+      g.textAlign = "left"; g.fillStyle = C.text; g.font = ja ? `700 44px ${FONT_UI}` : `700 54px ${BAR}`;
       let name = exName(im.name);
       while (g.measureText(name).width > W - P * 2 - pw - 28 && name.length > 2) name = name.slice(0, -2) + "…";
       g.fillText(name, P, by - 6);
@@ -4288,13 +4293,13 @@ function App() {
     </div>
   );
 
-  // 「3週間前」。2か月を過ぎたら月で言う
-  const gapAgoText = (gap) => gap.days >= 60 ? t("gap.months", { n: Math.floor(gap.days / 30) }) : t("gap.weeks", { n: gap.weeks });
-  // 「70kg×9 RIR1」。自重種目は加重分なので「BW+10kg」、加重なしは「BW」
+  // 「前回は Legs、12/14 (月)」。どの Day の記録かを先に言う(すぐ上の今日の Day の前回と読み違えないように)
+  const gapTitle = (gap) => gap.session ? t("gap.titleDay", { day: gap.session, date: fmtDate(gap.date) }) : t("gap.title", { date: fmtDate(gap.date) });
+  // 「70kg×9」と「RIR1」。自重種目は加重分なので「BW+10kg」、加重なしは「BW」
   const gapSetText = (ex, s) => {
     const w = wU(num(s.weight)), bw = (ex.bwFactor || 0) > 0;
     const wt = w > 0 ? `${bw ? "BW+" : ""}${w}${uLabel()}` : "BW";
-    return `${wt}×${Math.round(num(s.reps))}${s.rir !== "" && s.rir != null ? ` RIR${s.rir}` : ""}`;
+    return [`${wt}×${Math.round(num(s.reps))}`, s.rir !== "" && s.rir != null ? `RIR${s.rir}` : ""];
   };
 
   // ================= 画面 =================
@@ -5894,7 +5899,7 @@ function App() {
             return (
               <div style={{ display: "flex", alignItems: "center", margin: "-6px 0 6px" }}>
                 <button onClick={() => openYearReview(y)}
-                  style={{ ...btn("transparent", C.text), flex: 1, minWidth: 0, minHeight: 44, padding: "0 4px", fontSize: 14, fontWeight: 700, textAlign: "left" }}>{t("year.notice", { y })} ›</button>
+                  style={{ ...btn("transparent", C.muted), flex: 1, minWidth: 0, minHeight: 44, padding: 0, fontSize: 14, fontWeight: 500, textAlign: "left" }}>{t("year.notice", { y })} ›</button>
                 <button onClick={() => closeHome({ year: y })} aria-label={t("common.close")}
                   style={{ ...btn("transparent", C.muted), width: 44, minHeight: 44, padding: 0, fontSize: 13 }}>✕</button>
               </div>
@@ -6022,18 +6027,18 @@ function App() {
                   const gap = lastWorkoutGap(workouts, Date.now());
                   if (!gap || homeClosed.gap === gap.date) return null;
                   return (
-                    <section aria-label={t("gap.title", { ago: gapAgoText(gap), date: fmtDate(gap.date) })}
+                    <section aria-label={gapTitle(gap)}
                       style={{ position: "relative", padding: "12px 16px", borderRadius: 10, background: C.surface, border: `1px solid ${C.border}`, marginBottom: 20 }}>
                       <button onClick={() => closeHome({ gap: gap.date })} aria-label={t("common.close")}
                         style={{ ...btn("transparent", C.muted), position: "absolute", top: 0, right: 0, width: 44, height: 44, padding: 0, fontSize: 13 }}>✕</button>
-                      <div style={{ fontSize: 14, fontWeight: 800, paddingRight: 32 }}>{t("gap.title", { ago: gapAgoText(gap), date: fmtDate(gap.date) })}</div>
-                      <div style={{ color: C.muted, fontSize: 12, margin: "2px 0 8px" }}>{t("gap.sub")}</div>
-                      {gap.exercises.map(({ ex, top }, j) => (
+                      <div style={{ fontSize: 14, fontWeight: 800, paddingRight: 32 }}>{gapTitle(gap)}</div>
+                      <div style={{ color: C.muted, fontSize: 12, margin: "2px 0 8px" }}>{t("gap.sub", { n: gap.days })}</div>
+                      {gap.exercises.map(({ ex, top }, j) => { const [load, rir] = gapSetText(ex, top); return (
                         <div key={j} style={{ display: "flex", alignItems: "baseline", gap: 10, fontSize: 13, lineHeight: 1.9 }}>
                           <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{exName(ex.name)}</span>
-                          <span style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 17, fontWeight: 600, whiteSpace: "nowrap" }}>{gapSetText(ex, top)}</span>
+                          <span style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 17, fontWeight: 600, whiteSpace: "nowrap" }}>{load}{rir && <span style={{ color: C.muted, marginLeft: 8 }}>{rir}</span>}</span>
                         </div>
-                      ))}
+                      ); })}
                     </section>
                   );
                 })()}
@@ -6508,7 +6513,6 @@ function App() {
             return (
               <button onClick={() => openYearReview(y)}
                 style={{ ...btn(C.surface, C.text), width: "100%", minHeight: 52, padding: "12px 14px", marginBottom: 16, border: `1px solid ${C.border}`, display: "flex", alignItems: "center", gap: 8, fontSize: 14, textAlign: "left" }}>
-                <Icon name="share" size={16} color={C.muted} />
                 <span style={{ flex: 1, minWidth: 0 }}>{t("year.title", { y })}</span>
                 <span aria-hidden="true" style={{ color: C.muted }}>›</span>
               </button>
