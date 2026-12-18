@@ -2,7 +2,7 @@ What to check in 1.4.10 (58):
 New: your year in review, and your last workout after a break
 1. In the History tab, below your personal bests, "2026 in review" should open an image of your year (only for years with 3 or more workouts). Do the numbers look right?
 2. "Post image" and "Story image" should let you share or save it.
-3. From Dec 20 to Jan 15, "See your 2026 in review" should appear at the top of the "What's today?" screen. After you close it with ✕, it should stay gone.
+3. From Dec 20 to Jan 15, "See your 2026 in review" should appear at the top of the "What's today?" screen. After you close it, it should stay gone.
 4. If your last workout was 14 or more days ago, the "What's today?" screen should show that workout (day, date and top set per exercise).
 Since (57): unsaved workout reminder
 5. Log at least one set with weight, reps and RIR, then close the app without saving. After about 30 minutes you should get a "Finished your workout?" notification.

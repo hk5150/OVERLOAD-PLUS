@@ -11,7 +11,7 @@
 import { readFileSync, statSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { api, all, APP_ID, APPLY, REPO, argv, checkLocks, dryNote } from "./client.mjs";
+import { api, all, APP_ID, APPLY, REPO, argv, checkLocks, dryNote, sleep } from "./client.mjs";
 
 const only = argv.includes("--only") ? argv[argv.indexOf("--only") + 1] : null;
 const conf = JSON.parse(readFileSync(path.join(REPO, "appstore/product-pages/pages.json"), "utf8"));
@@ -71,7 +71,7 @@ for (const p of plan) {
   const made = await all(`/v1/appCustomProductPageVersions/${ver.id}/appCustomProductPageLocalizations`);
   for (const l of p.locs) {
     const loc = made.find(m => m.attributes.locale === l.locale);
-    for (const s of l.shots) { // 置いた順に並ぶ前提。下の読み戻しで順番を確かめる
+    for (const s of l.shots) { // 置いた順に並ぶ。下の読み戻しで確かめる
       await api("/v1/appAssetLibraryPlacements", { method: "POST", body: { data: { type: "appAssetLibraryPlacements",
         attributes: { placementType: "APP_SCREENSHOT", placementGroup: GROUP }, relationships: {
           image: { data: { type: "appAssetLibraryImages", id: s.id } },
@@ -79,11 +79,17 @@ for (const p of plan) {
     }
     if (l.keys.length) await api(`/v1/appCustomProductPageLocalizations/${loc.id}/relationships/searchKeywords`, { method: "POST",
       body: { data: l.keys.map(id => ({ type: "appKeywords", id })) } });
-    // 読み戻し
-    const sets = await all(`/v1/appCustomProductPageLocalizations/${loc.id}/appScreenshotSets?include=appScreenshots`);
-    const names = [];
-    for (const set of sets) names.push(...(await all(`/v1/appScreenshotSets/${set.id}/appScreenshots?fields[appScreenshots]=fileName`)).map(x => x.attributes.fileName));
-    const same = names.join() === l.shots.map(s => s.f).join();
+    // 読み戻し。置いた画像が一覧に出るまで数秒かかる(2026-12-19 に、置いた直後は5枚中3枚しか出なかった)
+    const want = l.shots.map(s => s.f).join();
+    let names = [], same = false;
+    for (let i = 0; i < 10 && !same; i++) {
+      if (i) await sleep(3000);
+      names = [];
+      for (const set of await all(`/v1/appCustomProductPageLocalizations/${loc.id}/appScreenshotSets`)) {
+        names.push(...(await all(`/v1/appScreenshotSets/${set.id}/appScreenshots?fields[appScreenshots]=fileName`)).map(x => x.attributes.fileName));
+      }
+      same = names.join() === want;
+    }
     console.log(`  ${l.locale}: 文 ${loc.attributes.promotionalText === l.text ? "一致" : "違う"} / 画像 ${names.join(" → ")} ${same ? "(順番も一致)" : "← 順番か枚数が違う。画面で直す"}`);
   }
   console.log(`  状態 ${ver.attributes.state} / URL ${page.attributes.url}`);
