@@ -853,6 +853,14 @@ function useModalA11y(active, onClose, containerRef) {
 }
 
 // Web版の終了のお知らせ: アプリへの移し方(お知らせのシートと、終了後の画面で同じものを出す)
+// ホーム画面のアイコンから開いたWeb版(iPhone)では、<a download> が保存にならず、ファイルのプレビュー画面へ移ってしまう
+// (2026-12-21 に iOS 26 のシミュレータで確認)。共有シートで渡せるときはそちらを使う
+const isHomeScreenWeb = () => window.navigator.standalone === true;
+const webShareFile = (filename, text, type) => {
+  if (!isHomeScreenWeb() || !navigator.canShare) return null;
+  const files = [new File([text], filename, { type })];
+  return navigator.canShare({ files }) ? { files } : null;
+};
 function WebMoveSteps({ count, exportMsg, onExport, onExportCSV, closed }) {
   // 直前に押した書き出し("json" | "csv")。JSONを書き出したら、主ボタン(赤)を手順2へ移して次を示す
   const [did, setDid] = useState(null);
@@ -887,12 +895,12 @@ function WebMoveSteps({ count, exportMsg, onExport, onExportCSV, closed }) {
         <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.7, marginTop: 2 }}>{t(over ? "webend.trialOverBody" : "webend.trialBody", { n: count, limit: TRIAL_WORKOUT_LIMIT })}</div>
       </div>
       <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
-        {step(1, t("webend.step1"), t(closed ? "webend.step1BodyClosed" : "webend.step1Body"), (
+        {step(1, t("webend.step1"), t(closed ? "webend.step1BodyClosed" : "webend.step1Body") + (isHomeScreenWeb() ? t("webend.step1Share") : ""), (
           <>
-            <button onClick={() => { setDid("json"); onExport(); }} style={exported ? sub : main}>
+            <button onClick={async () => { if (await onExport()) setDid("json"); }} style={exported ? sub : main}>
               {t(exported ? "webend.exportAgain" : "webend.export", { n: count })}
             </button>
-            <div role="status">{exported && done(t("webend.exported", { n: count }))}</div>
+            <div role="status">{exported && done(t(isHomeScreenWeb() ? "webend.exportedShare" : "webend.exported", { n: count }))}</div>
           </>
         ))}
         {step(2, t("webend.step2"), t("webend.step2Body"), storeLink)}
@@ -903,7 +911,7 @@ function WebMoveSteps({ count, exportMsg, onExport, onExportCSV, closed }) {
       <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 14 }}>
         <div style={{ fontSize: 13, fontWeight: 800 }}>{t("webend.android")}</div>
         <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.7, marginTop: 4 }}>{t("webend.androidBody")}</div>
-        <button onClick={() => { setDid("csv"); onExportCSV(); }} style={sub}>{t("backup.csv")}</button>
+        <button onClick={async () => { if (await onExportCSV()) setDid("csv"); }} style={sub}>{t("backup.csv")}</button>
         <div role="status">{did === "csv" && exportMsg && done(exportMsg)}</div>
       </div>
     </>
@@ -3091,7 +3099,15 @@ function App() {
   // 同じ日のバックアップは同じファイル名なので、重ねて呼ぶと1回目が渡そうとしているファイルが消える。
   const exportingRef = useRef(false);
   const exportTextFile = async (filename, text, type) => {
-    if (!isNativeApp()) { downloadFile(filename, text, type); return true; }
+    if (!isNativeApp()) {
+      const share = webShareFile(filename, text, type);
+      if (!share) { downloadFile(filename, text, type); return true; }
+      try { await navigator.share(share); return true; }
+      catch (e) {
+        if (e?.name === "AbortError") return false; // 共有シートを閉じただけ
+        downloadFile(filename, text, type); return true;
+      }
+    }
     if (exportingRef.current) return false;
     exportingRef.current = true;
     try {
@@ -3119,6 +3135,7 @@ function App() {
     persistRef.current({ lastBackupAt: new Date().toISOString() });
     setHideBackupNag(true);
     setBackupMsg(t("backup.exported", { n: workouts.length }));
+    return true;
   };
 
   const exportCSV = async () => {
@@ -3136,6 +3153,7 @@ function App() {
     const done = await exportTextFile(`kurabell-log-${Date.now()}.csv`, "\uFEFF" + csv, "text/csv");
     if (done === false) return;
     setBackupMsg(done == null ? t("backup.exportFailed") : t("backup.csvExported"));
+    return done === true;
   };
 
   const importBackup = async (file) => {
@@ -3377,7 +3395,7 @@ function App() {
   useEffect(() => { if (webEnded) window.scrollTo(0, 0); }, [webEnded]);
   const exportRaw = async () => {
     const cur = await store.get(STORAGE_KEY);
-    if (cur?.value) downloadFile("kurabell-raw-data.json", cur.value);
+    if (cur?.value) await exportTextFile("kurabell-raw-data.json", cur.value, "application/json");
   };
   if (webEnded) {
     return (
