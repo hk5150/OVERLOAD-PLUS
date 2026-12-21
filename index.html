@@ -318,7 +318,12 @@ const WATCH_FINISHED_KEY = "watch-finished-v1"; // 保存したら Watch に出�
 const PRE_IMPORT_BACKUP_KEY = "workout-log-v1-pre-import"; // バックアップ復元前のデータ退避(復元に失敗した場合の保険)
 // ヘッダーのバージョンバッジとバックアップのappVersionで共有する単一の定数。
 // sw.js の CACHE 定数とは tests/version.test.js が数字の一致を機械的に縛っている(CLAUDE.md参照)。
-const APP_VERSION = "v137";
+const APP_VERSION = "v138";
+// Web版(GitHub Pages)の終了。この時刻(端末の時刻)以降に開くと、記録の書き出しと移し方だけの画面になる。
+// データはこのブラウザの中にしか無いので、終了後も書き出しは残す。ページそのものも消さないこと
+// (同じ場所の privacy.html・support.html は App Store Connect に登録しているURL)。
+const WEB_CLOSE_AT = new Date(2027, 0, 1).getTime();
+const APP_STORE_WEB_URL = "https://apps.apple.com/app/apple-store/id6816090624?pt=129352960&ct=web&mt=8";
 // store(保存レイヤ)は src/domain/storage.js へ移設(テストのため)。
 // LIBSで<script src>読み込み済みなのでグローバルの store をそのまま参照できる。
 const uid = () => Math.random().toString(36).slice(2, 8);
@@ -847,6 +852,80 @@ function useModalA11y(active, onClose, containerRef) {
   }, [active]);
 }
 
+// Web版の終了のお知らせ: アプリへの移し方(お知らせのシートと、終了後の画面で同じものを出す)
+function WebMoveSteps({ count, exportMsg, onExport, onExportCSV, closed }) {
+  // 直前に押した書き出し("json" | "csv")。JSONを書き出したら、主ボタン(赤)を手順2へ移して次を示す
+  const [did, setDid] = useState(null);
+  const exported = did === "json";
+  const wide = { width: "100%", minHeight: 48, padding: 13, fontSize: 15, marginTop: 10, display: "block", boxSizing: "border-box", textAlign: "center", textDecoration: "none" };
+  const main = { ...btn(C.red), ...wide, border: `1px solid ${C.red}` };
+  const sub = { ...btn(C.surface2, C.text), ...wide, border: `1px solid ${C.border}` };
+  const done = (text) => (
+    <div style={{ background: "#1E3226", color: "#A8E6BC", borderRadius: 8, padding: 10, fontSize: 13, lineHeight: 1.6, marginTop: 8 }}>{text}</div>
+  );
+  const step = (n, title, body, action) => (
+    <li style={{ display: "flex", gap: 12, padding: "14px 0", borderTop: `1px solid ${C.border}` }}>
+      <span aria-hidden="true" style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 800, fontSize: 24, lineHeight: 1, color: C.muted, width: 16, flexShrink: 0 }}>{n}</span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 15, fontWeight: 800, lineHeight: 1.4 }}>{title}</div>
+        <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.7, marginTop: 4 }}>{body}</div>
+        {action}
+      </div>
+    </li>
+  );
+  const storeLink = (
+    <a href={APP_STORE_WEB_URL} target="_blank" rel="noopener noreferrer" style={count === 0 || exported ? main : sub}>
+      {t("webend.openStore")}
+    </a>
+  );
+  if (count === 0) return storeLink;
+  const over = count >= TRIAL_WORKOUT_LIMIT;
+  return (
+    <>
+      <div style={{ background: C.surface2, borderRadius: 10, padding: 12, marginBottom: 16 }}>
+        <div style={{ fontSize: 14, fontWeight: 800, lineHeight: 1.5 }}>{t(over ? "webend.trialOver" : "webend.trial", { limit: TRIAL_WORKOUT_LIMIT })}</div>
+        <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.7, marginTop: 2 }}>{t(over ? "webend.trialOverBody" : "webend.trialBody", { n: count, limit: TRIAL_WORKOUT_LIMIT })}</div>
+      </div>
+      <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        {step(1, t("webend.step1"), t(closed ? "webend.step1BodyClosed" : "webend.step1Body"), (
+          <>
+            <button onClick={() => { setDid("json"); onExport(); }} style={exported ? sub : main}>
+              {t(exported ? "webend.exportAgain" : "webend.export", { n: count })}
+            </button>
+            <div role="status">{exported && done(t("webend.exported", { n: count }))}</div>
+          </>
+        ))}
+        {step(2, t("webend.step2"), t("webend.step2Body"), storeLink)}
+        {step(3, t("webend.step3"), t("webend.step3Body"), (
+          <div style={{ fontSize: 13, fontWeight: 700, color: C.yellow, lineHeight: 1.6, marginTop: 8 }}>{t("webend.step3Warn")}</div>
+        ))}
+      </ol>
+      <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 14 }}>
+        <div style={{ fontSize: 13, fontWeight: 800 }}>{t("webend.android")}</div>
+        <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.7, marginTop: 4 }}>{t("webend.androidBody")}</div>
+        <button onClick={() => { setDid("csv"); onExportCSV(); }} style={sub}>{t("backup.csv")}</button>
+        <div role="status">{did === "csv" && exportMsg && done(exportMsg)}</div>
+      </div>
+    </>
+  );
+}
+
+// 保存データを読めなかったとき。Web版では開き直しても同じ所で失敗する(壊れたJSON等)ので、
+// 中身をそのままファイルに出して問い合わせてもらう。0件と見せてアプリへ送ると、記録を置き去りにさせてしまう
+function WebLoadFailed({ onExportRaw }) {
+  const wide = { width: "100%", minHeight: 48, marginTop: 10, border: `1px solid ${C.border}` };
+  return (
+    <>
+      <div role="alert" style={{ padding: 12, borderRadius: 10, background: "#3A2224", color: "#F5B8B3", fontSize: 14, lineHeight: 1.7 }}>{t("webend.loadFailed")}</div>
+      <button onClick={onExportRaw} style={{ ...btn(C.red), ...wide, borderColor: C.red }}>{t("webend.exportRaw")}</button>
+      <button onClick={() => location.reload()} style={{ ...btn(C.surface2, C.text), ...wide }}>{t("common.reload")}</button>
+      <p style={{ fontSize: 13, color: C.muted, lineHeight: 1.7, margin: "14px 0 0" }}>
+        {t("webend.loadFailedHelp")} <a href="support.html" style={{ color: C.text, fontWeight: 700, whiteSpace: "nowrap" }}>{t("webend.support")}</a>
+      </p>
+    </>
+  );
+}
+
 // マウント後の例外で画面が白くならないよう捕捉する(記録データはlocalStorageに残るので再読み込みで復帰できる)
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -958,6 +1037,13 @@ function App() {
     window.addEventListener("kurabell:update-ready", on);
     return () => window.removeEventListener("kurabell:update-ready", on);
   }, []);
+  // Web版の終了のお知らせ。開いている途中で日付が変わっても画面を切り替えない(判定は開いたときの1回だけ)
+  const [webNative] = useState(() => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()));
+  const [webClosed] = useState(() => !webNative && Date.now() >= WEB_CLOSE_AT);
+  const [showWebEnd, setShowWebEnd] = useState(false);
+  const webEndModalRef = useRef(null);
+  const closeWebEnd = () => setShowWebEnd(false);
+  useModalA11y(showWebEnd, closeWebEnd, webEndModalRef);
   const paywallModalRef = useRef(null);
   const closePaywall = () => { setShowPaywall(false); setIapError(""); };
   useModalA11y(showPaywall, closePaywall, paywallModalRef);
@@ -2992,7 +3078,7 @@ function App() {
     const a = document.createElement("a");
     a.href = url; a.download = filename;
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setTimeout(() => URL.revokeObjectURL(url), 60000); // 保存の確認に時間がかかっても、渡す前に消さない
   };
 
   // iOS版(Capacitor)では <a download> のダウンロードを何も処理しないので、ファイルは作られない
@@ -3284,6 +3370,47 @@ function App() {
     window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
   };
 
+  // 終了後のWeb版。入力途中の記録が残っているときは、保存(または破棄)するまでは今までの画面を出す
+  // (下書きはバックアップに入らないので、ここで隠すと取り出せなくなる)。最後の種目を消した直後の
+  // 「元に戻す」(notice)が出ている間も切り替えない
+  const webEnded = webClosed && loaded && today.length === 0 && !notice;
+  useEffect(() => { if (webEnded) window.scrollTo(0, 0); }, [webEnded]);
+  const exportRaw = async () => {
+    const cur = await store.get(STORAGE_KEY);
+    if (cur?.value) downloadFile("kurabell-raw-data.json", cur.value);
+  };
+  if (webEnded) {
+    return (
+      <main style={{ minHeight: "100vh", boxSizing: "border-box", background: C.bg, color: C.text, maxWidth: 520, margin: "0 auto", padding: "calc(24px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom))" }}>
+        <img src="apple-touch-icon.png" alt="KURABELL" width="44" height="44" style={{ borderRadius: 10, display: "block", marginBottom: 16 }} />
+        <h1 style={{ fontSize: 22, fontWeight: 900, lineHeight: 1.4, margin: "0 0 8px" }}>{t("webend.closedTitle")}</h1>
+        {/* 読み込めなかったときは、記録0件と見分けがつかないまま App Store へ送らない(取り出す前に離れてしまう)。
+            err.loadFailed は「設定」タブを案内するので、タブの無いこの画面では言い換える */}
+        {loadFailed ? (
+          <>
+            <div style={{ height: 6 }} />
+            <WebLoadFailed onExportRaw={exportRaw} />
+          </>
+        ) : (
+          <>
+            <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.7, margin: "0 0 16px" }}>
+              {t(workouts.length === 0 ? "webend.closedBodyEmpty" : "webend.closedBody", { n: workouts.length })}
+            </p>
+            {/* 保存の失敗(saveStatus)は書き出しの日時を残せなかっただけで、案内する「再試行」もここには無いので出さない */}
+            {error && saveStatus !== "error" && <div role="alert" style={{ marginBottom: 12, padding: 12, borderRadius: 10, background: "#3A2224", color: "#F5B8B3", fontSize: 13, lineHeight: 1.6 }}>{error}</div>}
+            <WebMoveSteps count={workouts.length} exportMsg={backupMsg} onExport={exportBackup} onExportCSV={exportCSV} closed />
+            {hasPreImportSnapshot && (
+              <div style={{ marginTop: 20, borderTop: `1px solid ${C.border}`, paddingTop: 14 }}>
+                <p style={{ color: C.muted, fontSize: 13, margin: "0 0 10px", lineHeight: 1.7 }}>{t("backup.undoAvail")}</p>
+                <button onClick={restoreFromPreImportSnapshot} style={{ ...btn(C.surface2, C.text), width: "100%", minHeight: 48, border: `1px solid ${C.border}` }}>{t("backup.undo")}</button>
+              </div>
+            )}
+          </>
+        )}
+      </main>
+    );
+  }
+
   // 322px = インターバル展開パネルの高さ + タブバー(56px)。パネルはfixedなので
   // この余白が足りないと、本文の末尾(保存ボタン)がパネルの裏に入って押せなくなる。
   // env()を2回足しているのは、パネルが下端から `56px + env()` の位置にあり、さらにパネル自身の
@@ -3499,6 +3626,25 @@ function App() {
         </div>
       )}
 
+      {/* ===== Web版の終了のお知らせ(移し方) ===== */}
+      {showWebEnd && (
+        <div onClick={closeWebEnd} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.6)", zIndex: 90, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+          <div ref={webEndModalRef} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={t("webend.banner")} tabIndex={-1}
+            style={{ background: C.surface, borderRadius: "18px 18px 0 0", padding: "0 20px calc(20px + env(safe-area-inset-bottom))", maxWidth: 520, width: "100%", maxHeight: "88vh", overflowY: "auto" }}>
+            <div style={{ position: "sticky", top: 0, zIndex: 1, background: C.surface, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "14px 0 10px" }}>
+              <h2 style={{ fontSize: 18, fontWeight: 900, lineHeight: 1.4, margin: 0 }}>{t("webend.banner")}</h2>
+              <button onClick={closeWebEnd} style={{ ...btn(C.surface2, C.text), minHeight: 44, padding: "8px 14px", fontSize: 13, flexShrink: 0 }}>{t("common.close")}</button>
+            </div>
+            {loadFailed ? <WebLoadFailed onExportRaw={exportRaw} /> : (
+              <>
+                <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.7, margin: "0 0 16px" }}>{t(workouts.length === 0 ? "webend.bodyEmpty" : "webend.body")}</p>
+                <WebMoveSteps count={workouts.length} exportMsg={backupMsg} onExport={exportBackup} onExportCSV={exportCSV} />
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* ===== 固定バー(タイマー+ボリューム) =====
           原則は記録タブ限定。以前は全タブに出していたが、設定・履歴・分割の画面で
           経過時間とボリュームは判断材料にならず、縦を85px(今は約110px)専有するだけだった。
@@ -3695,6 +3841,31 @@ function App() {
         </div>
       )}
 
+      {/* Web版の終了のお知らせ。どのタブでも出し、閉じられないようにしてある(終了まで日が無いため) */}
+      {loaded && !webNative && !webClosed && (
+        <div style={{
+          margin: "0 16px 12px", padding: "10px 8px 10px 12px", borderRadius: 10,
+          background: C.surface, border: `1px solid ${C.yellow}`, display: "flex", gap: 8, alignItems: "center",
+        }}>
+          <div style={{ flex: 1, minWidth: 0, lineHeight: 1.5 }}>
+            <div style={{ fontSize: 14, fontWeight: 800 }}>{t("webend.banner")}</div>
+            <div style={{ fontSize: 12, color: C.muted }}>{t("webend.bannerSub")}</div>
+          </div>
+          <button onClick={() => { setBackupMsg(""); setShowWebEnd(true); }} className="tapArea"
+            style={{ ...btn("transparent", C.yellow), padding: "8px 6px", fontSize: 14, whiteSpace: "nowrap", flexShrink: 0 }}>
+            {t("webend.how")} ›
+          </button>
+        </div>
+      )}
+
+      {/* 終了後に入力途中の記録が残っていて、今までの画面を出しているとき。保存すると移し方の画面に変わる */}
+      {loaded && webClosed && (
+        <div style={{ margin: "0 16px 12px", padding: "10px 12px", borderRadius: 10, background: C.surface, border: `1px solid ${C.yellow}`, lineHeight: 1.5 }}>
+          <div style={{ fontSize: 14, fontWeight: 800 }}>{t("webend.closedTitle")}</div>
+          <div style={{ fontSize: 12, color: C.muted }}>{t("webend.draftLeft")}</div>
+        </div>
+      )}
+
       {/* 新しいバージョンのお知らせ(Web版のみ)。押すと再読み込み。入力途中の記録はpagehideで下書きに保存される */}
       {updateReady && (
         <div role="status" style={{
@@ -3711,7 +3882,8 @@ function App() {
       {/* バックアップ推奨。以前は黄色い枠の帯(4行)で、分割・設定の最上部を毎回占めていた。
           条件(記録3件以上で未実施 or 30日以上前)は同じまま、1行にした。 */}
       {/* 設定タブではバックアップ欄そのものが見えているので出さない */}
-      {backupNag && view !== "settings" && (
+      {/* Web版では、上の終了のお知らせが書き出しを案内するので重ねて出さない */}
+      {backupNag && webNative && view !== "settings" && (
         <div style={{
           margin: "0 16px 12px", padding: "8px 8px 8px 12px", borderRadius: 10,
           background: C.surface, border: `1px solid ${C.border}`, display: "flex", gap: 8, alignItems: "center",
