@@ -2,3 +2,5 @@
 • Back after two weeks or more? The Today screen shows when you last trained and what you lifted then.
 • New reminder if you forget to save: you'll get a notification 30 minutes after your last entry (you can turn it off in Settings).
 • The Today screen now shows your other days and a body map of today's muscles.
+• The History calendar now shows both days when you trained two parts of your split on the same day.
+• Fixed the exercise list sometimes showing only some exercises for a muscle group.
