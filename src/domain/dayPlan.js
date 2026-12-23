@@ -206,6 +206,26 @@ function addAdductorDays(sp) {
   };
 }
 
+// 履歴のカレンダー用。日付ごとに、その日に記録した分割の Day 名を記録の時刻の順に並べて返す
+// (キーは index.html と同じ `年-月(0始まり)-日`)。同じ日に肩と脚を別々に記録したとき、
+// 以前は最初の1つだけを出していた(2026-12-23 北村さん「2部位やった時は2部位表示する」)。
+// 同じ名前は1回だけ。名前の無い記録(分割なしで記録した日)は、その日に名前のある記録が
+// 1つも無いときだけ空の配列として残る(カレンダーでは点で示す)。
+function sessionsByDay(workouts) {
+  const out = new Map();
+  // 保存の配列は時刻の順とは限らない(Watch から後で届いた記録、バックアップの復元)ので、時刻で並べてから数える
+  [...(workouts || [])].sort((a, b) => new Date(a.date) - new Date(b.date)).forEach(w => {
+    const d = new Date(w.date);
+    if (isNaN(d)) return;
+    const k = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    const names = out.get(k) || [];
+    const name = (w.session || "").trim();
+    if (name && !names.includes(name)) names.push(name);
+    out.set(k, names);
+  });
+  return out;
+}
+
 globalThis.STARTER_PICKS = STARTER_PICKS;
 globalThis.STARTER_FULL_BODY = STARTER_FULL_BODY;
 globalThis.STARTER_MAX = STARTER_MAX;
@@ -221,3 +241,4 @@ globalThis.uniqueDayName = uniqueDayName;
 globalThis.stalestDayIndex = stalestDayIndex;
 globalThis.addAdductorDays = addAdductorDays;
 globalThis.dayMenuNames = dayMenuNames;
+globalThis.sessionsByDay = sessionsByDay;

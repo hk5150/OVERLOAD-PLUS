@@ -203,7 +203,7 @@
     { key:'volume',     urls:['src/domain/volume.js'],
       globals:['workingSets','setVolume','exVolume','nextSetType','volumeGoalKey'] },
     { key:'dayPlan',    urls:['src/domain/dayPlan.js'],
-      globals:['STARTER_PICKS','STARTER_FULL_BODY','STARTER_MAX','starterPicks','DAY_GROUP_OF','MUSCLE_GROUPS','groupOfMuscle','toggleMuscleGroup','autoDayName','labelsNotInName','nextDayName','uniqueDayName','stalestDayIndex','addAdductorDays','dayMenuNames'] },
+      globals:['STARTER_PICKS','STARTER_FULL_BODY','STARTER_MAX','starterPicks','DAY_GROUP_OF','MUSCLE_GROUPS','groupOfMuscle','toggleMuscleGroup','autoDayName','labelsNotInName','nextDayName','uniqueDayName','stalestDayIndex','addAdductorDays','dayMenuNames','sessionsByDay'] },
     { key:'bodyMap',    urls:['src/domain/bodyMap.js'],
       globals:['mirrorBodyPath','BODY_SILHOUETTE','BODY_HEAD','BODY_REGIONS','BODY_DETAILS','bodyHitMuscles'] },
     { key:'coefficients', urls:['src/domain/coefficients.js'],
@@ -6555,15 +6555,9 @@ function App() {
               どちらか一方しか見られない作りで、切替の存在自体が余計だった。
               日付をタップするとその日の記録だけに絞り込む挙動はそのまま残している。 */}
           {(() => {
-            // 日付キー → その日の分割名。同じ日に複数回記録した場合、名前が付いている方を残す
-            // (2本目を分割なしで記録すると名前が消えてしまうため。配列の順序には依存しない)。
-            const trainedSessions = new Map();
-            workouts.forEach(w => {
-              const d = new Date(w.date);
-              const k = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-              const name = (w.session || "").trim();
-              if (!trainedSessions.has(k) || (name && !trainedSessions.get(k))) trainedSessions.set(k, name);
-            });
+            // 日付キー → その日の Day 名の配列(記録の時刻の順)。同じ日に2部位を別々に記録したら両方出す。
+            // 分割なしの記録は、同じ日に名前のある記録があれば数えない(src/domain/dayPlan.js の sessionsByDay)
+            const trainedSessions = sessionsByDay(workouts);
             const first = new Date(calMonth.y, calMonth.m, 1);
             const startDow = first.getDay();
             const daysInMonth = new Date(calMonth.y, calMonth.m + 1, 0).getDate();
@@ -6584,7 +6578,7 @@ function App() {
             };
             const monthSessions = [...new Set([...trainedSessions.entries()]
               .filter(([k]) => k.startsWith(`${calMonth.y}-${calMonth.m}-`))
-              .map(([, v]) => v).filter(Boolean))]
+              .flatMap(([, v]) => v))]
               .sort((a, b) => {
                 const order = (n) => { const i = (split?.days || []).findIndex(d => d.name === n); return i < 0 ? 99 : i; };
                 return order(a) - order(b) || a.localeCompare(b);
@@ -6607,10 +6601,24 @@ function App() {
                     if (d === null) return <div key={`e${i}`} />;
                     const key = `${calMonth.y}-${calMonth.m}-${d}`;
                     const trained = trainedSessions.has(key);
-                    const session = trained ? trainedSessions.get(key) : "";
+                    const sessions = trained ? trainedSessions.get(key) : [];
                     const isToday = today.getFullYear() === calMonth.y && today.getMonth() === calMonth.m && today.getDate() === d;
                     const isSel = selectedDate === key;
-                    const tint = trained ? sessionTint(session) : null;
+                    const tint = trained ? sessionTint(sessions[0] || "") : null;
+                    // 2部位以上の日。下の帯は Day ごとに左右に割って塗る(左が先に記録した方)。
+                    // マスの地も2部位なら左右に割る。3部位以上は縦縞が旗のように騒がしいので、地は先頭の色1つにする
+                    const multi = sessions.length > 1;
+                    const stripes = (a) => `linear-gradient(to right, ${sessions.map((n, j) => `rgba(${sessionTint(n)},${a}) ${j / sessions.length * 100}% ${(j + 1) / sessions.length * 100}%`).join(", ")})`;
+                    // 2部位で名前が短い(半分の幅 約19px に入る)ときは1行に並べ、それぞれを自分の色の半分の中央に置く。
+                    // 和文1字=1、欧文1字=0.55 で数えて 2 まで(「背中」は入り、「Push」は入らない)。入らないときだけ2行にする。
+                    // 3部位以上は「Push +2」のように、先頭の名前と残りの数を1行に並べる(約41pxのマスに3つは入らない。
+                    // 2行にすると日付が上にずれて、1部位のマスと日付の高さが揃わない)
+                    const nameWidth = (n) => [...dayName(n)].reduce((w, ch) => w + (ch.charCodeAt(0) < 0x2000 ? 0.55 : 1), 0);
+                    // 320px 幅の端末では半分が約16pxしかなく2字は入らないので、1字までにする
+                    const halfFits = window.innerWidth >= 360 ? 2 : 1;
+                    const sideBySide = sessions.length === 2 && sessions.every(n => nameWidth(n) <= halfFits);
+                    const withCount = sessions.length > 2;
+                    const labels = sessions.length <= 2 ? sessions.map(dayName) : [dayName(sessions[0]), `+${sessions.length - 1}`];
                     return (
                       <button key={key} onClick={() => setSelectedDate(isSel ? null : key)}
                         style={{
@@ -6618,24 +6626,36 @@ function App() {
                           // 高さを内容に合わせて確保する(名前の有無で高さが変わらないよう固定)。
                           minHeight: 46, borderRadius: 8,
                           border: isSel ? `2px solid ${C.text}` : isToday ? `1px solid ${C.muted}` : "1px solid transparent",
-                          background: trained ? `rgba(${tint},0.26)` : "transparent",
-                          boxShadow: trained ? `inset 0 -3px 0 rgba(${tint},0.9)` : "none",
+                          // 2部位以上の下の帯は box-shadow では1色しか塗れないので、背景の重ね塗りで描く。
+                          // 帯は padding-box(box-shadow の inset と同じく枠の内側)、地は border-box で枠の下まで塗る。
+                          // 地を繰り返しのまま padding-box で描くと、透明な枠の部分に右端の色が回り込んで左端に細い線が出た
+                          background: !trained ? "transparent"
+                            : !multi ? `rgba(${tint},0.26)`
+                            : `${stripes(0.9)} bottom / 100% 3px no-repeat padding-box, ${sessions.length === 2 ? stripes(0.26) : `linear-gradient(rgba(${tint},0.26), rgba(${tint},0.26))`} 0 0 / 100% 100% no-repeat border-box`,
+                          boxShadow: trained && !multi ? `inset 0 -3px 0 rgba(${tint},0.9)` : "none",
                           color: C.text, fontSize: 13, fontFamily: "inherit", cursor: "pointer",
                           display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 1,
                           padding: "2px 1px", overflow: "hidden",
                         }}>
                         {d}
                         {/* 分割名が付いている日は名前を出す。名前自体がトレーニング日の印になるので
-                            点は出さない。分割を設定せずに記録した日はsessionが空なので点で示す。
+                            点は出さない。分割を設定せずに記録した日はsessionsが空なので点で示す。
                             セル幅は375px端末で約41pxしかなく、長いカスタム名は入らないので省略する。 */}
-                        {trained && (session ? (
-                          <span style={{
-                            fontSize: 9, lineHeight: 1.4, maxWidth: "100%", // 1.1 だと「Legs」の g の下が切れる
-                            overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-                            // 赤字は薄い赤背景の上でコントラストが3.3:1しかなく9pxでは読めない。
-                            // トレーニング日であることはセルの背景色が示しているので、文字は本文色にする。
-                            color: C.text,
-                          }}>{dayName(session)}</span>
+                        {trained && (labels.length ? (
+                          <span style={{ display: "flex", flexDirection: sideBySide || withCount ? "row" : "column", alignItems: "center", justifyContent: "center", gap: withCount ? 2 : 0, alignSelf: "stretch", minWidth: 0 }}>
+                            {labels.map((n, j) => (
+                              <span key={j} style={{
+                                // 2行の日は行間を詰める。1.4 のままだとその週の行だけ高くなり、2行目が下の帯に接する
+                                fontSize: 9, lineHeight: labels.length > 1 && !sideBySide && !withCount ? 1.1 : 1.4, // 1.1 未満だと「Legs」の g の下が切れる
+                                // 「+2」は縮めず、名前の方を省略する
+                                maxWidth: "100%", minWidth: 0, flex: sideBySide ? "1 1 0" : withCount ? (j === 0 ? "0 1 auto" : "none") : "none", textAlign: "center",
+                                overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                                // 赤字は薄い赤背景の上でコントラストが3.3:1しかなく9pxでは読めない。
+                                // トレーニング日であることはセルの背景色が示しているので、文字は本文色にする。
+                                color: C.text,
+                              }}>{n}</span>
+                            ))}
+                          </span>
                         ) : (
                           <span style={{ width: 5, height: 5, borderRadius: "50%", background: C.muted }} />
                         ))}

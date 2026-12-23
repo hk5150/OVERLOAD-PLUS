@@ -460,3 +460,44 @@ describe("labelsNotInName(Day 名にもう出ている部位を繰り返さな�
     expect(labelsNotInName("胸・腹 2", ["胸", "腕", "お腹"])).toEqual(["腕"]);
   });
 });
+
+describe("sessionsByDay(履歴のカレンダーに出す Day 名)", () => {
+  const { sessionsByDay } = loadDomainModule("src/domain/dayPlan.js");
+  const at = (y, m, d, h) => new Date(y, m, d, h).toISOString();
+  it("同じ日に別々に記録した2部位を、記録の順に両方返す", () => {
+    const m = sessionsByDay([
+      { date: at(2026, 11, 23, 9), session: "肩" },
+      { date: at(2026, 11, 23, 18), session: "脚" },
+      { date: at(2026, 11, 21, 9), session: "背中" },
+    ]);
+    expect([...m.get("2026-11-23")]).toEqual(["肩", "脚"]);
+    expect([...m.get("2026-11-21")]).toEqual(["背中"]);
+  });
+  it("保存の並びではなく、記録の時刻の順に並べる", () => {
+    const m = sessionsByDay([
+      { date: at(2026, 11, 23, 18), session: "脚" },
+      { date: at(2026, 11, 23, 9), session: "肩" },
+    ]);
+    expect([...m.get("2026-11-23")]).toEqual(["肩", "脚"]);
+  });
+  it("同じ名前は1回だけ、前後の空白は無視する", () => {
+    const m = sessionsByDay([
+      { date: at(2026, 11, 23, 9), session: "肩" },
+      { date: at(2026, 11, 23, 10), session: " 肩 " },
+    ]);
+    expect([...m.get("2026-11-23")]).toEqual(["肩"]);
+  });
+  it("名前の無い記録は、その日に名前のある記録が無いときだけ空の配列で残る", () => {
+    const m = sessionsByDay([
+      { date: at(2026, 11, 22, 9), session: "" },
+      { date: at(2026, 11, 23, 9) },
+      { date: at(2026, 11, 23, 18), session: "胸" },
+    ]);
+    expect([...m.get("2026-11-22")]).toEqual([]);
+    expect([...m.get("2026-11-23")]).toEqual(["胸"]);
+  });
+  it("日付の読めない記録と空の入力は飛ばす", () => {
+    expect(sessionsByDay([{ date: "x", session: "肩" }]).size).toBe(0);
+    expect(sessionsByDay(undefined).size).toBe(0);
+  });
+});
