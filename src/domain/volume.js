@@ -44,8 +44,29 @@ function volumeGoalKey(base, over) {
   return "log.volume" + (over ? "Over" : "ToGo") + kind;
 }
 
+// 履歴のボリューム推移を週ごと(月曜始まり)にまとめる。points は { date, value }(date は記録の date)。
+// 古い週から順に { monday, value, current } を返す。current は now を含む週(まだ途中の週)。
+// 記録の無い週は作らない(2026-08 の「週別」と同じ。休んだ週は棒が無いだけになる)。
+// 月曜はローカル時刻で取る(記録の date は端末の時刻で付くので、UTC で切ると日曜深夜の記録が翌週に入る)。
+function weeklySums(points, now) {
+  const mondayOf = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7);
+  const buckets = new Map();
+  (points || []).forEach(p => {
+    const monday = mondayOf(new Date(p.date));
+    const key = monday.getTime();
+    if (Number.isNaN(key)) return;
+    const b = buckets.get(key) || { monday, value: 0 };
+    b.value += p.value || 0;
+    buckets.set(key, b);
+  });
+  const nowKey = now ? mondayOf(now).getTime() : null;
+  return [...buckets.entries()].sort((a, b) => a[0] - b[0])
+    .map(([key, b]) => ({ monday: b.monday, value: b.value, current: key === nowKey }));
+}
+
 globalThis.workingSets = workingSets;
 globalThis.volumeGoalKey = volumeGoalKey;
 globalThis.setVolume = setVolume;
 globalThis.exVolume = exVolume;
 globalThis.nextSetType = nextSetType;
+globalThis.weeklySums = weeklySums;
