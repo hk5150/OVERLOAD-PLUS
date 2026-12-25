@@ -24,9 +24,9 @@
 | TestFlight の処理を待って「テスト内容」を入れる | `node scripts/asc/testflight.mjs 17 --wait --apply`(`ios:upload` の最後で自動) |
 | スクリーンショットを丸ごと入れ替える | `node scripts/asc/screenshots.mjs 1.4 --dir ~/Desktop/KURABELL-appstore-screenshots/v5 --exclude 08 --apply` |
 | カスタムプロダクトページの下書きを作る(審査には出さない。2026-12-19 に3枚を作り、読み戻しで一致) | `node scripts/asc/product-pages.mjs --apply`(文面は `appstore/product-pages/pages.json`、考え方は `docs/次の施策_2026-12.md`) |
-| 毎朝 Gmail に送る詳しい報告の本文(国・端末・アップデート・KURABELL の表示/閲覧/CVR/流入元) | `node scripts/asc/daily-detail.mjs --days 14` |
-| アプリごとの日次ダウンロード(KURABELL・HEART HIIT、読むだけ) | `node scripts/asc/downloads.mjs --days 7`(`--json` もある) |
-| カスタマーレビューを読む / 返信(**確認を取ってから**) | `node scripts/asc/reviews.mjs` / `reviews.mjs reply <id> --text "…" --apply` |
+| 毎朝 Gmail に送る詳しい報告の本文(公開中の4本の DL・課金・新着レビュー、国・端末・アップデート、KURABELL・HEART HIIT の表示/閲覧/CVR/流入元) | `node scripts/asc/daily-detail.mjs --days 14` |
+| アプリごとの日次ダウンロード・課金・新着レビュー(公開中の4本、読むだけ) | `node scripts/asc/downloads.mjs --days 7`(`--json`・`--md` もある。アプリの並びと読み方は `scripts/asc/apps.mjs`) |
+| カスタマーレビューを読む(既定は KURABELL、`--all` で公開中の4本) / 返信(**確認を取ってから**) | `node scripts/asc/reviews.mjs` / `reviews.mjs --all` / `reviews.mjs reply <id> --text "…" --apply` |
 
 ## 掲載情報のファイル(`appstore/<版>/`)
 - `ja/` と `en-US/` に `description.txt`・`keywords.txt`・`promotional_text.txt`・`whats_new.txt`
@@ -70,6 +70,7 @@
 - 11/6 北村さんの判断で、ミューズにも API で確認させる。ミューズ用のキーは Mac のキーと分け、役割は「Sales」(売上とトレンドのレポートが読める最小の役割)で新しく発行する。Mac のキー(Admin)は渡さない。分けておけば、片方だけ失効できる。
 - 11/6 北村さんの依頼で、毎朝 06:10 の定時タスク「【毎朝6時】KURABELL・HEART HIIT のDLをGmailへ」(`kurabell-downloads-gmail`)が `downloads.mjs` の結果を北村さんの Gmail に送る。ミューズは Gmail で読む。宛先は本人のアドレスだけ。11/6 に同じ形の試しのメールを1通送った。定時タスクとしてはまだ一度も動いていない(初回に Gmail の許可の確認で止まるかもしれない。12時のルーティンが点検する)。
 - `downloads.mjs` は Apple の 500 を3回まで取り直す(11/6 に1回出た)。11/6 の昼は 500 が続けて出て、`~/.appstoreconnect/kurabell-metrics.mjs`(取り直しが無い)も2回続けて落ちた。12時のルーティンが止まったら、まずこれを疑う。
+- 12/25 北村さんの依頼で、毎朝の数字(`downloads.mjs`・`daily-detail.mjs`)と `reviews.mjs --all` を公開中の4本(KURABELL・HEART HIIT・100マスクエスト 6830072874・Karapal 6830049856)に広げた。共通部分は `apps.mjs`。課金は親アプリの SKU(`Parent Identifier`)で振り分ける(以前は全部 KURABELL に寄せていた)。2日たってもレポートが無い日は0件として0を入れる。分析レポート(表示・閲覧)は依頼を出してある KURABELL・HEART HIIT だけ。12時のルーティンの `reviews.mjs --json` は KURABELL だけのまま(「新」の数え方を変えないため、`--all` は別のファイルで数える)。
 - 11/6 北村さんの「もうちょっと詳細データ」で、Gmail の本文を `daily-detail.mjs` の出力に替えた(試しの詳細版を1通送信済み)。11/6 北村さんの「はい」で HEART HIIT の分析レポートの依頼(ONGOING、id `f2b2f779-…`)を API で作った(印を作って消した)。最初のデータまで1〜2日。`daily-detail.mjs` は依頼をアプリから API でたどるので、`kurabell.json` には足していない。
 - 11/6 北村さんの「自分なりの分析と改善策を考えてメールに書いて」で、Gmail の定時タスクが本文の末尾に「Claude の分析と改善策」(現状・変化と理由の見当・改善策1〜2個・HEART HIIT)を書くようにした。材料は施策ボード・12時の分析・Instagram/TikTok の数字・前日の自分の案。提案はメールの中だけで、施策ボードには書かない。見本を1通送信済み。
 - 11/6 北村さんの指示で、ミューズとのメール往復の自己改善サイクルにした。毎朝の定時タスクが同じ Gmail スレッド(ID は `reports/downloads/gmail-thread-id.txt`)に報告を送り、
