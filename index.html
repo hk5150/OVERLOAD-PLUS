@@ -4298,6 +4298,11 @@ function App() {
         // 今週は軸のラベルでも分かるようにする(薄い棒だけだと「途中」なのか分からない。採点の指摘)
         date: b.current ? t("chart.thisWeek") : t("chart.weekOf", { m: b.monday.getMonth() + 1, d: b.monday.getDate() }),
         v: Math.round(toU(b.value)), current: b.current, key: b.monday.getTime(),
+        // 吹き出しに出す週の期間(月曜〜日曜)。軸のラベルは月曜だけなので、どこまでの合計かをここで見せる(北村さん「今週が何日から何日までかを表示」)
+        range: (() => {
+          const sun = new Date(b.monday.getFullYear(), b.monday.getMonth(), b.monday.getDate() + 6);
+          return t("chart.weekRange", { m1: b.monday.getMonth() + 1, d1: b.monday.getDate(), m2: sun.getMonth() + 1, d2: sun.getDate() });
+        })(),
       }))
     : volPoints.map(p => {
         const d = new Date(p.date);
@@ -6408,7 +6413,11 @@ function App() {
                   const label = name || (volPerWeek ? t("chart.weekTotal") : t("chart.totalVolume"));
                   const tip = <Tooltip contentStyle={{ background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 10, fontSize: 13, color: C.text }}
                     cursor={volPerWeek ? { fill: C.surface2 } : undefined}
-                    labelFormatter={(l, p) => p?.[0]?.payload?.current ? t("chart.weekInProgress", { w: l }) : l}
+                    labelFormatter={(l, p) => {
+                      const d = p?.[0]?.payload;
+                      if (!d?.range) return l;
+                      return d.current ? t("chart.weekInProgress", { w: l, r: d.range }) : d.range;
+                    }}
                     formatter={v => [`${v.toLocaleString()}${uLabel()}`, label]} />;
                   if (volPerWeek) return (
                     <ResponsiveContainer width="100%" height={170}>
