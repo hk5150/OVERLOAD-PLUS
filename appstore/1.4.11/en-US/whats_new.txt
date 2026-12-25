@@ -1,0 +1,2 @@
+• See your volume trend as weekly totals for any view: by day, total or by muscle. This week shows lighter while it is still in progress.
+• Fixed the by-muscle volume chart showing kg values when using lb.

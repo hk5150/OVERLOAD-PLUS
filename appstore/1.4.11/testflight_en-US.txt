@@ -1,0 +1,8 @@
+What to check in 1.4.11 (60):
+New: volume trend in History
+1. In the History tab, "Volume trend" should have a "Per session / Per week" switch to the right of its title.
+2. With "Per week", By day, Total and By muscle should all show bars of each week's total (weeks start on Monday).
+3. This week's bar should be lighter, labeled "This week", and say "(in progress)" when tapped.
+4. With lb in Settings, the By muscle chart should show lb too.
+Everything from 1.4.10 (59), which is in review, is included
+5. Today screen, 2026 in review, the save reminder, the two-day calendar and the exercise list should work as in (59).
