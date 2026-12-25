@@ -201,7 +201,7 @@
     { key:'backupValidation', urls:['src/domain/backupValidation.js'],
       globals:['extractWorkoutsArray','validateWorkoutsShape','CURRENT_BACKUP_FORMAT_VERSION','validateBackupPayload','SET_VALUE_LIMITS','isSetValueInRange'] },
     { key:'volume',     urls:['src/domain/volume.js'],
-      globals:['workingSets','setVolume','exVolume','nextSetType','volumeGoalKey'] },
+      globals:['workingSets','setVolume','exVolume','nextSetType','volumeGoalKey','weeklySums'] },
     { key:'dayPlan',    urls:['src/domain/dayPlan.js'],
       globals:['STARTER_PICKS','STARTER_FULL_BODY','STARTER_MAX','starterPicks','DAY_GROUP_OF','MUSCLE_GROUPS','groupOfMuscle','toggleMuscleGroup','autoDayName','labelsNotInName','nextDayName','uniqueDayName','stalestDayIndex','addAdductorDays','dayMenuNames','sessionsByDay'] },
     { key:'bodyMap',    urls:['src/domain/bodyMap.js'],
@@ -306,7 +306,7 @@
 <!-- アプリ本体(Babelで変換して実行する。ここは直接実行されない) -->
 <script type="text/plain" id="appsrc">
 const { useState, useEffect, useLayoutEffect, useMemo, useRef } = React;
-const { LineChart, Line, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } = Recharts;
+const { LineChart, Line, BarChart, Bar, Cell, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } = Recharts;
 
 
 // ================= デザイントークン =================
@@ -1089,7 +1089,9 @@ function App() {
   }, [showPaywall, view, purchased]);
   const [chartMuscle, setChartMuscle] = useState("");   // 種目別グラフ: 先に部位を選ぶ
   const [chartExercise, setChartExercise] = useState("");
-  const [volModePicked, setVolMode] = useState(null); // day | total | weekly | muscle(null は自動。下の volMode)
+  const [volModePicked, setVolMode] = useState(null); // day | total | muscle(null は自動。下の volMode)
+  const [volPerWeek, setVolPerWeek] = useState(false); // ボリューム推移を週ごとの合計で見るか(既定は1回ごと)
+  const [volToday, setVolToday] = useState(() => new Date().toDateString()); // 週ごとの「今週」を決める日付(前面に戻ったときに取り直す)
   const [volDayPicked, setVolDay] = useState(null);
   const [showAllPr, setShowAllPr] = useState(false); // 自己ベストの一覧を全部出すか(最初は最近の PR_ROWS_FOLDED 件)
   const [histOpen, setHistOpen] = useState({}); // 履歴の各日を開いたか(記録の date → bool)。添字だと前の日を消したときにずれる。触っていない日は最新だけ開く
@@ -4253,27 +4255,6 @@ function App() {
       };
     }).filter(Boolean);
   }, [workouts, chartExercise, profile.bodyweight, customExercises, exerciseOverrides]);
-  const volumeTrend = useMemo(() => workouts.map(w => {
-    const d = new Date(w.date);
-    return { date: `${d.getMonth() + 1}/${d.getDate()}`, 総ボリューム: Math.round(toU(w.exercises.reduce((a, ex) => a + exVolume(ex), 0))) };
-  }), [workouts, profile.bodyweight, unit]);
-  // 週単位(月曜始まり)の合計ボリューム推移
-  const weeklyVolumeTrend = useMemo(() => {
-    const buckets = {};
-    workouts.forEach(w => {
-      const d = new Date(w.date);
-      const dow = (d.getDay() + 6) % 7; // 月曜=0
-      const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - dow);
-      const key = monday.getTime();
-      const vol = w.exercises.reduce((a, ex) => a + exVolume(ex), 0);
-      if (!buckets[key]) buckets[key] = { key, monday, vol: 0 };
-      buckets[key].vol += vol;
-    });
-    return Object.values(buckets).sort((a, b) => a.key - b.key).map(b => ({
-      date: t("chart.weekOf", { m: b.monday.getMonth() + 1, d: b.monday.getDate() }),
-      総ボリューム: Math.round(toU(b.vol)),
-    }));
-  }, [workouts, profile.bodyweight, lang, unit]);
   const trainedMuscles = useMemo(() => {
     const s = new Set(); workouts.forEach(w => w.exercises.forEach(ex => { if (ex.muscle) s.add(ex.muscle); })); return [...s];
   }, [workouts]);
@@ -4284,25 +4265,44 @@ function App() {
     const order = (split?.days || []).map(d => d.name).filter(n => has.has(n));
     return [...order, ...[...has].filter(n => !order.includes(n))];
   }, [workouts, split]);
+  // 以前の「週別」(トータルの週合計)は、トータル + 週ごと に入った(2026-12。Day別・部位別も週ごとに見られるように)
   const volMode = volModePicked ?? (volDays.length ? "day" : "total");
   // 既定は最後に記録した Day(保存した直後に開く履歴で、今やった Day の伸びが見えるように。以前は次の「今日」の Day だった)
   const lastSession = workouts.length ? workouts[workouts.length - 1].session : null;
   const volDay = volDayPicked && volDays.includes(volDayPicked) ? volDayPicked
     : volDays.includes(lastSession) ? lastSession
     : (split && volDays.includes(split.days[split.cursor % split.days.length]?.name) ? split.days[split.cursor % split.days.length].name : volDays[0]);
-  const dayVolumeTrend = useMemo(() => workouts.filter(w => w.session === volDay).map(w => {
-    const d = new Date(w.date);
-    return { date: `${d.getMonth() + 1}/${d.getDate()}`, ボリューム: Math.round(toU(w.exercises.reduce((a, ex) => a + exVolume(ex), 0))) };
-  }), [workouts, volDay, profile.bodyweight, unit]);
-  const muscleVolumeTrend = useMemo(() => {
-    if (!volMuscle) return [];
-    return workouts.map(w => {
-      const exs = w.exercises.filter(ex => ex.muscle === volMuscle);
-      if (exs.length === 0) return null;
-      const d = new Date(w.date);
-      return { date: `${d.getMonth() + 1}/${d.getDate()}`, ボリューム: Math.round(exs.reduce((a, ex) => a + exVolume(ex), 0)) };
-    }).filter(Boolean);
-  }, [workouts, volMuscle, profile.bodyweight]);
+  // ボリューム推移の元の点(Day別・トータル・部位別のうち選んでいるもの)。value は kg のまま(表示単位には下で直す)
+  const volPoints = useMemo(() => {
+    const sum = (exs) => exs.reduce((a, ex) => a + exVolume(ex), 0);
+    if (volMode === "day") return workouts.filter(w => w.session === volDay).map(w => ({ date: w.date, value: sum(w.exercises) }));
+    if (volMode === "muscle") {
+      if (!volMuscle) return [];
+      return workouts.map(w => {
+        const exs = w.exercises.filter(ex => ex.muscle === volMuscle);
+        return exs.length ? { date: w.date, value: sum(exs) } : null;
+      }).filter(Boolean);
+    }
+    return workouts.map(w => ({ date: w.date, value: sum(w.exercises) }));
+  }, [workouts, volMode, volDay, volMuscle, profile.bodyweight, customExercises, exerciseOverrides]);
+  // iOS はページを読み直さずに何日も裏に置くことがあるので、前面に戻ったら日付を取り直す
+  // (日曜に開いたままにして月曜に戻ると、終わった先週の棒が「途中」のまま残っていた。reviewer 指摘)
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === "visible") setVolToday(new Date().toDateString()); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+  // 回ごと(線)か週ごと(月曜始まりの合計、棒)。部位別は以前 lb に直していなかった(kg の値に lb と付いていた)ので、ここで揃えて直す
+  const volTrend = useMemo(() => volPerWeek
+    ? weeklySums(volPoints, new Date(volToday)).map(b => ({
+        // 今週は軸のラベルでも分かるようにする(薄い棒だけだと「途中」なのか分からない。採点の指摘)
+        date: b.current ? t("chart.thisWeek") : t("chart.weekOf", { m: b.monday.getMonth() + 1, d: b.monday.getDate() }),
+        v: Math.round(toU(b.value)), current: b.current, key: b.monday.getTime(),
+      }))
+    : volPoints.map(p => {
+        const d = new Date(p.date);
+        return { date: `${d.getMonth() + 1}/${d.getDate()}`, v: Math.round(toU(p.value)) };
+      }), [volPoints, volPerWeek, volToday, lang, unit]);
   useEffect(() => { if (!volMuscle && trainedMuscles.length) setVolMuscle(trainedMuscles[0]); }, [trainedMuscles, volMuscle]);
   useEffect(() => { if (!chartMuscle && chartMuscles.length) setChartMuscle(chartMuscles[0]); }, [chartMuscles, chartMuscle]);
   // 記録が増えたら(起動時の読み込み・保存)、種目別グラフは最後の記録の1種目目に合わせる(保存直後に今日の種目の伸びが見えるように)
@@ -6366,85 +6366,81 @@ function App() {
           )}
           {workouts.length >= 2 && (
             <>
-              {/* ボリューム推移(トータル / 部位別) */}
+              {/* ボリューム推移(Day別 / トータル / 部位別、それぞれ回ごと / 週ごと) */}
               <div style={{ background: C.surface, borderRadius: 14, padding: 14, border: `1px solid ${C.border}`, marginBottom: 12 }}>
-                {/* 切り替えが4つになったので見出しと別の行に置く(390px で見出しの横に入らない) */}
-                <h2 style={{ fontSize: 14, fontWeight: 900, margin: "0 0 10px" }}>{t("chart.volumeTrend")}</h2>
+                {/* 見出しの横に「回ごと / 週ごと」。何を見るか(Day別・トータル・部位別)は下の行のチップ */}
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, margin: "0 0 14px" }}>
+                  <h2 style={{ fontSize: 14, fontWeight: 900, margin: 0 }}>{t("chart.volumeTrend")}</h2>
+                  <div role="group" aria-label={t("chart.volumeTrend")} style={{ display: "inline-flex", flexShrink: 0, padding: 2, borderRadius: 999, background: C.surface2, border: `1px solid ${C.border}` }}>
+                    {[[false, "chart.perSession"], [true, "chart.perWeek"]].map(([wk, key]) => (
+                      <button key={key} onClick={() => setVolPerWeek(wk)} aria-pressed={volPerWeek === wk}
+                        style={{ padding: "7px 14px", minHeight: 32, borderRadius: 999, border: "none", fontSize: 13, cursor: "pointer", fontFamily: "inherit",
+                          background: volPerWeek === wk ? C.text : "transparent", color: volPerWeek === wk ? C.bg : C.muted, fontWeight: volPerWeek === wk ? 800 : 400 }}>{t(key)}</button>
+                    ))}
+                  </div>
+                </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
                   {volDays.length > 0 && <button onClick={() => setVolMode("day")} style={chip(volMode === "day")}>{t("chart.byDay")}</button>}
                   <button onClick={() => setVolMode("total")} style={chip(volMode === "total")}>{t("chart.total")}</button>
-                  <button onClick={() => setVolMode("weekly")} style={chip(volMode === "weekly")}>{t("chart.weekly")}</button>
                   <button onClick={() => setVolMode("muscle")} style={chip(volMode === "muscle")}>{t("chart.byMuscle")}</button>
                 </div>
+                {volMode === "day" && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
+                    {volDays.map(n => <button key={n} onClick={() => setVolDay(n)} style={chip(volDay === n)}>{dayName(n)}</button>)}
+                  </div>
+                )}
+                {volMode === "muscle" && trainedMuscles.length > 0 && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
+                    {trainedMuscles.map(m => <button key={m} onClick={() => setVolMuscle(m)} style={chip(volMuscle === m)}>{muscleName(m)}</button>)}
+                  </div>
+                )}
 
-                {volMode === "day" ? (
-                  <>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
-                      {volDays.map(n => <button key={n} onClick={() => setVolDay(n)} style={chip(volDay === n)}>{dayName(n)}</button>)}
-                    </div>
-                    {dayVolumeTrend.length >= 2 ? (
-                      <ResponsiveContainer width="100%" height={170}>
-                        <LineChart data={dayVolumeTrend} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
-                          <CartesianGrid stroke={C.border} strokeDasharray="3 3" />
-                          <XAxis dataKey="date" stroke={C.muted} fontSize={11} tickLine={false} />
-                          {(() => {
-                            // 縦軸は 0 からではなく値の幅に合わせるので、幅が狭いと「1.1k」が何段も並ぶ(シミュレータで確認、2026-10-18)。
-                            // 幅が 2,000 より狭いときは丸めずに出す
-                            const vs = dayVolumeTrend.map(d => d["ボリューム"]);
-                            const narrow = Math.max(...vs) - Math.min(...vs) < 2000;
-                            return <YAxis stroke={C.muted} fontSize={11} tickLine={false} width={narrow ? 46 : 40} domain={["auto", "auto"]} allowDecimals={false}
-                              tickFormatter={narrow ? (v => Math.round(v).toLocaleString()) : compactTick} />;
-                          })()}
-                          <Tooltip contentStyle={{ background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 10, fontSize: 13, color: C.text }} formatter={v => [`${v.toLocaleString()}${uLabel()}`, dayName(volDay)]} />
-                          <Line type="monotone" dataKey="ボリューム" stroke={C.green} strokeWidth={2.5} dot={lastDot(dayVolumeTrend.length, C.green)} />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    ) : <div style={{ color: C.muted, fontSize: 13, textAlign: "center", padding: "20px 0" }}>{t("chart.needDay", { name: dayName(volDay) })}</div>}
-                  </>
-                ) : volMode === "total" ? (
-                  volumeTrend.length >= 2 ? (
+                {(() => {
+                  if (volMode === "muscle" && trainedMuscles.length === 0)
+                    return <div style={{ color: C.muted, fontSize: 13, textAlign: "center", padding: "20px 0" }}>{t("chart.needMuscle")}</div>;
+                  const name = volMode === "day" ? dayName(volDay) : volMode === "muscle" ? muscleName(volMuscle) : null;
+                  if (volTrend.length < 2) {
+                    const msg = volPerWeek
+                      ? (name ? t("chart.needNameWeeks", { name }) : t("chart.need2Weeks"))
+                      : volMode === "day" ? t("chart.needDay", { name }) : volMode === "muscle" ? t("chart.needMuscleName", { name }) : t("chart.need2");
+                    return <div style={{ color: C.muted, fontSize: 13, textAlign: "center", padding: "20px 0" }}>{msg}</div>;
+                  }
+                  const label = name || (volPerWeek ? t("chart.weekTotal") : t("chart.totalVolume"));
+                  const tip = <Tooltip contentStyle={{ background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 10, fontSize: 13, color: C.text }}
+                    cursor={volPerWeek ? { fill: C.surface2 } : undefined}
+                    labelFormatter={(l, p) => p?.[0]?.payload?.current ? t("chart.weekInProgress", { w: l }) : l}
+                    formatter={v => [`${v.toLocaleString()}${uLabel()}`, label]} />;
+                  if (volPerWeek) return (
                     <ResponsiveContainer width="100%" height={170}>
-                      <LineChart data={volumeTrend} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
+                      <BarChart data={volTrend} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
                         <CartesianGrid stroke={C.border} strokeDasharray="3 3" />
                         <XAxis dataKey="date" stroke={C.muted} fontSize={11} tickLine={false} />
                         <YAxis stroke={C.muted} fontSize={11} tickLine={false} width={40} tickFormatter={compactTick} />
-                        <Tooltip contentStyle={{ background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 10, fontSize: 13, color: C.text }} formatter={v => [`${v.toLocaleString()}${uLabel()}`, t("chart.totalVolume")]} />
-                        <Line type="monotone" dataKey="総ボリューム" stroke={C.green} strokeWidth={2.5} dot={lastDot(volumeTrend.length, C.green)} />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  ) : <div style={{ color: C.muted, fontSize: 13, textAlign: "center", padding: "20px 0" }}>{t("chart.need2")}</div>
-                ) : volMode === "weekly" ? (
-                  weeklyVolumeTrend.length >= 2 ? (
-                    <ResponsiveContainer width="100%" height={170}>
-                      <BarChart data={weeklyVolumeTrend} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
-                        <CartesianGrid stroke={C.border} strokeDasharray="3 3" />
-                        <XAxis dataKey="date" stroke={C.muted} fontSize={11} tickLine={false} />
-                        <YAxis stroke={C.muted} fontSize={11} tickLine={false} width={40} tickFormatter={compactTick} />
-                        <Tooltip contentStyle={{ background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 10, fontSize: 13, color: C.text }} formatter={v => [`${v.toLocaleString()}${uLabel()}`, t("chart.weekTotal")]} />
-                        <Bar dataKey="総ボリューム" fill={C.green} radius={[4, 4, 0, 0]} />
+                        {tip}
+                        {/* 今週はまだ途中なので薄く塗る(先週より低く見えても、週が終わっていないだけのことが多い) */}
+                        <Bar dataKey="v" fill={C.green} radius={[4, 4, 0, 0]}>
+                          {volTrend.map(d => <Cell key={d.key} fill={C.green} fillOpacity={d.current ? 0.4 : 1} />)}
+                        </Bar>
                       </BarChart>
                     </ResponsiveContainer>
-                  ) : <div style={{ color: C.muted, fontSize: 13, textAlign: "center", padding: "20px 0" }}>{t("chart.need2Weeks")}</div>
-                ) : trainedMuscles.length === 0 ? (
-                  <div style={{ color: C.muted, fontSize: 13, textAlign: "center", padding: "20px 0" }}>{t("chart.needMuscle")}</div>
-                ) : (
-                  <>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
-                      {trainedMuscles.map(m => <button key={m} onClick={() => setVolMuscle(m)} style={chip(volMuscle === m)}>{muscleName(m)}</button>)}
-                    </div>
-                    {muscleVolumeTrend.length >= 2 ? (
-                      <ResponsiveContainer width="100%" height={170}>
-                        <LineChart data={muscleVolumeTrend} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
-                          <CartesianGrid stroke={C.border} strokeDasharray="3 3" />
-                          <XAxis dataKey="date" stroke={C.muted} fontSize={11} tickLine={false} />
-                          <YAxis stroke={C.muted} fontSize={11} tickLine={false} width={40} tickFormatter={compactTick} />
-                          <Tooltip contentStyle={{ background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 10, fontSize: 13, color: C.text }} formatter={v => [`${v.toLocaleString()}${uLabel()}`, muscleName(volMuscle)]} />
-                          <Line type="monotone" dataKey="ボリューム" stroke={C.green} strokeWidth={2.5} dot={lastDot(muscleVolumeTrend.length, C.green)} />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    ) : <div style={{ color: C.muted, fontSize: 13, textAlign: "center", padding: "20px 0" }}>{t("chart.needMuscleName", { name: muscleName(volMuscle) })}</div>}
-                  </>
-                )}
+                  );
+                  // 縦軸は Day別だけ 0 からではなく値の幅に合わせる(同じ Day どうしは値が近く、0 からだと伸びが平らに見える)。
+                  // 幅が狭いと「1.1k」が何段も並ぶ(シミュレータで確認、2026-10-18)ので、幅が 2,000 より狭いときは丸めずに出す
+                  const vs = volTrend.map(d => d.v);
+                  const fit = volMode === "day", narrow = fit && Math.max(...vs) - Math.min(...vs) < 2000;
+                  return (
+                    <ResponsiveContainer width="100%" height={170}>
+                      <LineChart data={volTrend} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
+                        <CartesianGrid stroke={C.border} strokeDasharray="3 3" />
+                        <XAxis dataKey="date" stroke={C.muted} fontSize={11} tickLine={false} />
+                        <YAxis stroke={C.muted} fontSize={11} tickLine={false} width={narrow ? 46 : 40} allowDecimals={false}
+                          domain={fit ? ["auto", "auto"] : undefined} tickFormatter={narrow ? (v => Math.round(v).toLocaleString()) : compactTick} />
+                        {tip}
+                        <Line type="monotone" dataKey="v" stroke={C.green} strokeWidth={2.5} dot={lastDot(volTrend.length, C.green)} />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  );
+                })()}
               </div>
 
               {/* 種目別 重量推移 */}

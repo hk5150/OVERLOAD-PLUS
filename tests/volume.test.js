@@ -222,3 +222,45 @@ describe("volumeGoalKey(ボリュームの基準の文言)", () => {
     expect(volumeGoalKey({ n: 1, sameDay: false }, true)).toBe("log.volumeOverPrev");
   });
 });
+
+describe("weeklySums", () => {
+  const { weeklySums } = loadDomainModule("src/domain/volume.js");
+  // 記録の date はローカル時刻の ISO 文字列(端末の時刻)。テストもローカル時刻で作る
+  const at = (y, m, d, h = 12) => new Date(y, m - 1, d, h).toISOString();
+
+  it("月曜始まりの週ごとに合計し、古い週から並べる", () => {
+    const r = weeklySums([
+      { date: at(2026, 12, 21), value: 100 }, // 月
+      { date: at(2026, 12, 14), value: 50 },  // 前の週の月
+      { date: at(2026, 12, 27), value: 30 },  // 日(12/21 の週)
+    ]);
+    expect(r.map(b => [b.monday.getMonth() + 1, b.monday.getDate(), b.value])).toEqual([[12, 14, 50], [12, 21, 130]]);
+  });
+
+  it("日曜の深夜は同じ週、翌月曜の朝は次の週に入る", () => {
+    const r = weeklySums([{ date: at(2026, 12, 27, 23), value: 1 }, { date: at(2026, 12, 28, 6), value: 2 }]);
+    expect(r.map(b => b.monday.getDate())).toEqual([21, 28]);
+  });
+
+  it("記録の無い週は作らない", () => {
+    const r = weeklySums([{ date: at(2026, 12, 1), value: 1 }, { date: at(2026, 12, 22), value: 2 }]);
+    expect(r).toHaveLength(2);
+  });
+
+  it("now を含む週だけ current になる(まだ途中の週)", () => {
+    const r = weeklySums([{ date: at(2026, 12, 15), value: 1 }, { date: at(2026, 12, 22), value: 2 }], new Date(2026, 11, 25));
+    expect(r.map(b => b.current)).toEqual([false, true]);
+  });
+
+  it("年をまたぐ週は月曜の年で数える", () => {
+    const r = weeklySums([{ date: at(2026, 12, 29), value: 1 }, { date: at(2027, 1, 2), value: 2 }]);
+    expect(r).toHaveLength(1);
+    expect(r[0].monday.getFullYear()).toBe(2026);
+    expect(r[0].value).toBe(3);
+  });
+
+  it("日付の読めない点と空の入力は無視する", () => {
+    expect(weeklySums([{ date: "bad", value: 5 }])).toEqual([]);
+    expect(weeklySums(undefined)).toEqual([]);
+  });
+});
