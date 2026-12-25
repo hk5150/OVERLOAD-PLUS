@@ -1,0 +1,88 @@
+<!doctype html>
+<!-- 次の版の先頭3枚のうち 02・03(施策ボード P035、2026-12-25)。型は .playwright-mcp/store-v7/compose.html(v7〜v9 の 02〜08)と同じ。
+     素材は shoot.js が撮る {ja,en}-charts.png・{ja,en}-today.png。compose.html?lang=ja&n=2 を 440x956・倍率3 で撮ると 1320x2868 -->
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: "Barlow Condensed"; font-weight: 800; src: url(../../../fonts/barlow-condensed-800-latin.woff2) format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 600; src: url(../../../fonts/barlow-condensed-600-latin.woff2) format("woff2"); }
+:root { --bg: #141517; --surface: #1E2023; --surface2: #26292D; --border: #2E3237; --text: #F2F0EB; --muted: #A3A8B0; --yellow: #E8B33C; --red: #E2453C; --green: #4CAF6E; }
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 440px; height: 956px; overflow: hidden; background: var(--bg); color: var(--text);
+  font-family: -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif; -webkit-font-smoothing: antialiased; }
+.canvas { position: relative; width: 440px; height: 956px; overflow: hidden; }
+.copy { position: absolute; left: 28px; right: 28px; top: 58px; }
+.kicker { font-family: "Barlow Condensed", sans-serif; font-weight: 600; font-size: 15px; letter-spacing: .12em; color: var(--yellow); text-transform: uppercase; }
+.kicker b { color: var(--muted); font-weight: 600; margin-right: 8px; }
+h1 { margin-top: 10px; font-weight: 800; font-size: 35px; line-height: 1.22; letter-spacing: -.01em; }
+.en h1 { font-family: "Barlow Condensed", sans-serif; font-size: 46px; line-height: 1.0; letter-spacing: 0; text-transform: none; }
+h1 em { font-style: normal; color: var(--yellow); }
+.sub { margin-top: 12px; font-size: 15.5px; line-height: 1.55; color: var(--muted); }
+.en .sub { font-size: 16px; }
+.phone { position: absolute; left: 50%; transform: translateX(-50%); width: 352px; top: 262px; height: 820px;
+  border-radius: 54px; background: #050506; padding: 9px; box-shadow: 0 0 0 1.5px #3A3E44, 0 30px 80px rgba(0,0,0,.55); }
+.screen { width: 334px; height: 726px; border-radius: 46px; overflow: hidden; position: relative;
+  background-size: 334px auto; background-repeat: no-repeat; background-position: 0 0; }
+.island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 92px; height: 27px; border-radius: 20px; background: #000; z-index: 2; }
+.status { position: absolute; top: 0; left: 0; right: 0; height: 46px; z-index: 1; display: flex; justify-content: space-between; align-items: center; padding: 6px 30px 0 34px;
+  font-size: 13px; font-weight: 600; background: #26292D; }
+.status .r { display: flex; gap: 5px; align-items: center; }
+.bat { width: 22px; height: 11px; border: 1.3px solid var(--text); border-radius: 3px; padding: 1px; opacity: .9; }
+.bat i { display: block; width: 100%; height: 100%; background: var(--text); border-radius: 1px; }
+.shot { position: absolute; top: 46px; left: 0; right: 0; bottom: 0; background-size: 334px auto; background-repeat: no-repeat; }
+/* 拡大コールアウト(1枚目) */
+.zoom { position: absolute; left: 14px; right: 14px; height: 108px; border-radius: 18px; overflow: hidden;
+  box-shadow: 0 0 0 2px var(--yellow), 0 18px 50px rgba(0,0,0,.7); background-repeat: no-repeat; z-index: 5; }
+/* 通知バナー(4枚目) */
+.notif { position: absolute; left: 22px; right: 22px; top: 252px; z-index: 5; border-radius: 22px; padding: 13px 15px;
+  background: rgba(58,60,64,.92); backdrop-filter: blur(20px); display: grid; grid-template-columns: 38px 1fr auto; gap: 11px; align-items: center;
+  box-shadow: 0 16px 40px rgba(0,0,0,.6); }
+.notif img { width: 38px; height: 38px; border-radius: 9px; }
+.notif .t { font-size: 14px; font-weight: 700; }
+.notif .b { font-size: 13.5px; margin-top: 2px; color: #E6E4DF; }
+.notif .w { font-size: 12px; color: #B8BBC0; align-self: start; }
+/* Watch の1枚(2枚目): iPhone の手前に Watch を重ねる */
+.watch { position: absolute; left: 22px; top: 652px; width: 250px; height: 292px; border-radius: 66px; background: #0A0A0C; padding: 16px; z-index: 6;
+  box-shadow: 0 0 0 2px #3A3E44, 0 30px 80px rgba(0,0,0,.7); }
+.wscreen { width: 218px; height: 260px; border-radius: 52px; overflow: hidden; background-size: 218px auto; background-repeat: no-repeat; background-position: 0 0; }
+.crown { position: absolute; right: -9px; top: 74px; width: 11px; height: 44px; border-radius: 5px; background: #24272B; box-shadow: 0 0 0 1.5px #3A3E44; }
+.sidebtn { position: absolute; right: -6px; top: 138px; width: 7px; height: 62px; border-radius: 3px; background: #24272B; box-shadow: 0 0 0 1.5px #3A3E44; }
+/* 文字だけの1枚 */
+.plan { position: absolute; left: 28px; right: 28px; top: 300px; }
+.price { border-top: 1px solid var(--border); }
+.row { display: grid; grid-template-columns: 1fr auto; align-items: baseline; padding: 22px 2px; border-bottom: 1px solid var(--border); }
+.row .k { font-size: 19px; font-weight: 700; }
+.row .v { font-family: "Barlow Condensed", sans-serif; font-weight: 800; font-size: 34px; color: var(--yellow); letter-spacing: .02em; }
+.row .v.ja { font-family: inherit; font-size: 22px; font-weight: 700; }
+.plain { margin-top: 40px; display: grid; grid-template-columns: 1fr 1fr; row-gap: 16px; column-gap: 12px; }
+.plain span { font-size: 15px; font-weight: 600; color: var(--text); display: flex; gap: 9px; align-items: center; }
+.plain span::before { content: ""; width: 12px; height: 7px; border-left: 2.5px solid var(--green); border-bottom: 2.5px solid var(--green); transform: rotate(-45deg) translateY(-2px); flex-shrink: 0; }
+.brand { position: absolute; left: 28px; bottom: 44px; display: flex; align-items: center; gap: 12px; }
+.brand img { width: 52px; height: 52px; border-radius: 12px; }
+.brand .n { font-family: "Barlow Condensed", sans-serif; font-weight: 800; font-size: 28px; letter-spacing: .01em; line-height: 1; }
+.brand .n small { font-weight: 600; font-size: 18px; color: var(--muted); margin-left: 4px; }
+</style></head>
+<body><div class="canvas" id="c"></div>
+<script>
+const q = new URLSearchParams(location.search);
+const lang = q.get("lang") || "ja", n = +(q.get("n") || 2);
+document.documentElement.lang = lang;
+document.body.classList.toggle("en", lang === "en");
+// 文言は画面にあるものだけ(Guideline 2.3)。「伸びる」とは約束しない。見えるのは記録の推移
+const S = {
+  ja: {
+    2: { img: "charts", kicker: "グラフ", h: "伸びが、<br><em>線で見える。</em>", sub: "種目ごとの最大重量と推定1RMの推移。" },
+    3: { img: "today", kicker: "今日のメニュー", h: "今日やる部位が、<br><em>開いてすぐわかる。</em>", sub: "分割の順番に合わせて、今日の Day を表示。" },
+  },
+  en: {
+    2: { img: "charts", kicker: "Progress", h: "See each lift<br><em>as a line.</em>", sub: "Top weight and estimated 1RM over time,<br>exercise by exercise." },
+    3: { img: "today", kicker: "Today", h: "Open it and see<br><em>today's workout.</em>", sub: "Follows your split and puts<br>today's session up front." },
+  },
+};
+const s = S[lang][n];
+const src = `${lang}-${s.img}.png`;
+const SCALE = { 2: 1.18, 3: 1.16 }[n] || 1;
+document.getElementById("c").innerHTML = `<div class="copy"><div class="kicker"><b>0${n}</b>${s.kicker}</div><h1>${s.h}</h1><div class="sub">${s.sub}</div></div>
+  <div class="phone" style="top:${n === 2 ? 236 : 250}px;transform:translateX(-50%) scale(${SCALE});transform-origin:50% 0"><div class="screen"><div class="island"></div>
+  <div class="status"><span>9:41</span><span class="r"><svg width="17" height="11" viewBox="0 0 17 11" fill="#F2F0EB"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.6" y="5" width="3" height="6" rx="1"/><rect x="9.2" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.8" y="0" width="3" height="11" rx="1"/></svg><span class="bat"><i></i></span></span></div>
+  <div class="shot" style="background-image:url(${src})"></div></div></div>`;
+</script></body></html>

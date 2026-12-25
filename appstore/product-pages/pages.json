@@ -9,7 +9,9 @@
         "ja": {
           "promotionalText": "ダンベルは片手の重量をそのまま入力。ボリュームと推定1RMは両手分に直して計算します。前回の重量・回数・余力がセットの横に並ぶので、今日は同じ重さで回数を伸ばすか、次の重さに上げるかをその場で決められます。最初の10回は全機能無料、あとは一度の購入でずっと使えます。",
           "screenshots": ["04-todays-menu.png", "01-last-session.png", "05-progress-charts.png", "06-rest-timer.png", "07-history-calendar.png"],
-          "keywords": []
+          "keywords": [],
+          "keywordsAfter1.4.11": ["ダンベル"],
+          "keywordsNote": "「ダンベル」は 1.4.11 のキーワード欄に入れた。割り当てられるのは承認済みの最新版のキーワード欄にある語だけなので、1.4.11 が承認されてから keywords に移す"
         }
       }
     },
